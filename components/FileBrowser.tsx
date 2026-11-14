@@ -629,9 +629,21 @@ export default function FileBrowser({
   async function paste() {
     if (inShared || !clipboard || clipboard.items.length === 0 || !path) return;
     const { items, op } = clipboard;
+    // Moving an item into the folder it already lives in would only rename it.
+    const targets =
+      op === "move"
+        ? items.filter(
+            (item) => item.path.split("/").slice(0, -1).join("/") !== path,
+          )
+        : items;
+    if (targets.length === 0) {
+      setClipboard(null);
+      toast("Those items are already in this folder");
+      return;
+    }
     let firstError = "";
     let done = 0;
-    for (const item of items) {
+    for (const item of targets) {
       try {
         await mutate({ action: op, path: item.path, destDir: path });
         done += 1;

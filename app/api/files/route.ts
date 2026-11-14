@@ -197,6 +197,9 @@ export async function POST(req: NextRequest) {
       if (readOnly(destVirtual)) return fail("Shared folders are read-only", 403);
       const dirStat = await fs.promises.stat(destDir);
       if (!dirStat.isDirectory()) return fail("Destination is not a folder");
+      if (path.dirname(src) === destDir) {
+        return fail("Item is already in this folder", 409);
+      }
       if (destDir === src || destDir.startsWith(src + path.sep)) {
         return fail("Cannot move a folder inside itself");
       }
