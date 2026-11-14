@@ -8,6 +8,7 @@ import { apiUser, fail } from "@/lib/api";
 import { kindOf, type Kind } from "@/lib/kinds";
 import { imageThumbLimit, videoThumbLimit } from "@/lib/limits";
 import { isHidden, relPath, resolveUserPath, THUMB_ROOT } from "@/lib/paths";
+import { trashThumbSource } from "@/lib/trash";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -141,12 +142,26 @@ export async function GET(req: NextRequest) {
   const user = await apiUser();
   if (!user) return fail("Not signed in", 401);
 
-  const rel = new URL(req.url).searchParams.get("path") || "";
+  const params = new URL(req.url).searchParams;
+  const trashId = params.get("trash");
   let abs: string;
-  try {
-    abs = resolveUserPath(user, rel).abs;
-  } catch {
-    return fail("Invalid path", 400);
+  let displayName: string;
+  if (trashId) {
+    try {
+      const source = await trashThumbSource(user, trashId);
+      abs = source.abs;
+      displayName = source.name;
+    } catch {
+      return fail("Not found", 404);
+    }
+  } else {
+    const rel = params.get("path") || "";
+    try {
+      abs = resolveUserPath(user, rel).abs;
+    } catch {
+      return fail("Invalid path", 400);
+    }
+    displayName = path.basename(abs);
   }
 
   let stat: fs.Stats;
@@ -157,7 +172,7 @@ export async function GET(req: NextRequest) {
   }
   if (!stat.isFile() && !stat.isDirectory()) return fail("Not a file", 400);
 
-  const kind = kindOf(path.basename(abs), stat.isDirectory());
+  const kind = kindOf(displayName, stat.isDirectory());
   if (!["image", "video", "pdf", "folder"].includes(kind)) {
     return fail("No thumbnail", 404);
   }

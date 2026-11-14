@@ -18,6 +18,28 @@ type Entry = {
   scope: "public" | "private";
 };
 
+function TrashThumb({ entry }: { entry: Entry }) {
+  const [failed, setFailed] = useState(false);
+  const preview =
+    ["image", "video", "pdf", "folder"].includes(entry.kind) && !failed;
+  if (!preview) {
+    return (
+      <span className="trash-thumb trash-thumb-icon">
+        <KindIcon kind={entry.kind} size={17} />
+      </span>
+    );
+  }
+  return (
+    <img
+      className="trash-thumb"
+      loading="lazy"
+      alt=""
+      src={`/api/thumb?trash=${encodeURIComponent(entry.id)}`}
+      onError={() => setFailed(true)}
+    />
+  );
+}
+
 export default function TrashPanel({ user }: { user: SessionUser }) {
   const [items, setItems] = useState<Entry[]>([]);
   const [loading, setLoading] = useState(true);
@@ -147,20 +169,20 @@ export default function TrashPanel({ user }: { user: SessionUser }) {
               <tbody>
                 {items.map((entry) => (
                   <tr key={entry.id}>
-                    <td>
+                    <td data-label="Name">
                       <span style={{ display: "inline-flex", alignItems: "center", gap: 8 }}>
-                        <KindIcon kind={entry.kind} size={17} />
+                        <TrashThumb entry={entry} />
                         {entry.name}
                       </span>
                     </td>
-                    <td>
+                    <td data-label="Location">
                       <span className={`pill ${entry.scope === "private" ? "admin" : ""}`}>
                         {entry.scope === "public" ? "Public" : "Private"}
                       </span>
                     </td>
-                    <td className="muted">{entry.isDir ? "Folder" : formatBytes(entry.size)}</td>
-                    <td className="muted">{formatDate(entry.deletedAt)}</td>
-                    <td>
+                    <td className="muted" data-label="Size">{entry.isDir ? "Folder" : formatBytes(entry.size)}</td>
+                    <td className="muted" data-label="Deleted">{formatDate(entry.deletedAt)}</td>
+                    <td className="cell-actions">
                       <div className="row-actions">
                         <button
                           className="btn small"

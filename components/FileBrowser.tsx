@@ -111,6 +111,41 @@ async function collectDropped(data: DataTransfer, baseDir: string) {
   return out;
 }
 
+// Keep this at module scope: declaring it inside the page remounts the image on
+// every state change and makes the whole grid flash after each action.
+function Thumb({ item }: { item: Item }) {
+  const [failed, setFailed] = useState(false);
+  const preview =
+    (item.kind === "image" ||
+      item.kind === "video" ||
+      item.kind === "pdf" ||
+      item.kind === "folder") &&
+    !failed;
+  return (
+    <div className={`thumb ${item.kind}`}>
+      {preview ? (
+        <img
+          loading="lazy"
+          alt=""
+          src={`/api/thumb?path=${encodeURIComponent(item.path)}&v=${item.mtime}`}
+          onError={() => setFailed(true)}
+        />
+      ) : (
+        <div className="kind-icon">
+          <KindIcon kind={item.kind} size={24} />
+        </div>
+      )}
+      {item.kind === "video" ? (
+        <span className="badge">
+          {item.position && item.duration ? `${Math.round((item.position / item.duration) * 100)}%` : "VIDEO"}
+        </span>
+      ) : item.kind === "pdf" ? (
+        <span className="badge">PDF</span>
+      ) : null}
+    </div>
+  );
+}
+
 export default function FileBrowser({
   user,
   initialPath = "",
@@ -739,39 +774,6 @@ export default function FileBrowser({
     startUploads(entries);
   }
 
-  function Thumb({ item }: { item: Item }) {
-    const [failed, setFailed] = useState(false);
-    const preview =
-      (item.kind === "image" ||
-        item.kind === "video" ||
-        item.kind === "pdf" ||
-        item.kind === "folder") &&
-      !failed;
-    return (
-      <div className={`thumb ${item.kind}`}>
-        {preview ? (
-          <img
-            loading="lazy"
-            alt=""
-            src={`/api/thumb?path=${encodeURIComponent(item.path)}`}
-            onError={() => setFailed(true)}
-          />
-        ) : (
-          <div className="kind-icon">
-            <KindIcon kind={item.kind} size={24} />
-          </div>
-        )}
-        {item.kind === "video" ? (
-          <span className="badge">
-            {item.position && item.duration ? `${Math.round((item.position / item.duration) * 100)}%` : "VIDEO"}
-          </span>
-        ) : item.kind === "pdf" ? (
-          <span className="badge">PDF</span>
-        ) : null}
-      </div>
-    );
-  }
-
   function ItemActions({ item }: { item: Item }) {
     return (
       <>
@@ -1330,9 +1332,6 @@ export default function FileBrowser({
                     aria-label={`Select ${item.name}`}
                   />
                 </label>
-                <div className="card-actions">
-                  <ItemActions item={item} />
-                </div>
                 <Thumb item={item} />
                 <div className="card-body">
                   <div className="card-name" title={item.name}>
@@ -1341,6 +1340,9 @@ export default function FileBrowser({
                   <div className="card-meta">
                     {item.isDir ? "Folder" : formatBytes(item.size)} · {formatDate(item.mtime)}
                   </div>
+                </div>
+                <div className="card-actions">
+                  <ItemActions item={item} />
                 </div>
               </div>
             ))}

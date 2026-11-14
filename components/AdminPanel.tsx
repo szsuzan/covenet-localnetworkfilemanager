@@ -529,7 +529,7 @@ export default function AdminPanel({ me }: { me: SessionUser }) {
                 <tbody>
                   {users.map((user) => (
                     <tr key={user.id}>
-                      <td>
+                      <td data-label="User">
                         <strong>{user.username}</strong>
                         {user.id === me.id ? (
                           <span className="muted" style={{ marginLeft: 8, fontSize: 12 }}>
@@ -537,7 +537,7 @@ export default function AdminPanel({ me }: { me: SessionUser }) {
                           </span>
                         ) : null}
                       </td>
-                      <td>
+                      <td data-label="Role">
                         <select
                           className="sort-select"
                           value={user.role}
@@ -556,7 +556,7 @@ export default function AdminPanel({ me }: { me: SessionUser }) {
                           <option value="admin">Admin</option>
                         </select>
                       </td>
-                      <td>
+                      <td data-label="Upload">
                         <label className="check">
                           <input
                             type="checkbox"
@@ -575,20 +575,20 @@ export default function AdminPanel({ me }: { me: SessionUser }) {
                           Upload
                         </label>
                       </td>
-                      <td>
+                      <td data-label="Status">
                         {user.disabled ? (
                           <span className="pill">Disabled</span>
                         ) : (
                           <span className="pill on">Active</span>
                         )}
                       </td>
-                      <td className="muted">
+                      <td className="muted" data-label="Private">
                         {formatBytes(
                           stats?.private.find((entry) => entry.id === user.id)?.bytes || 0,
                         )}
                       </td>
-                      <td className="muted">{formatDate(user.created_at)}</td>
-                      <td>
+                      <td className="muted" data-label="Created">{formatDate(user.created_at)}</td>
+                      <td className="cell-actions">
                         <div className="row-actions">
                           <button
                             className="btn small ghost"

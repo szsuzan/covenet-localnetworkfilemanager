@@ -92,6 +92,14 @@ export async function moveToTrash(
   return id;
 }
 
+/** Resolve the stored item of a trash entry for a thumbnail, after access check. */
+export async function trashThumbSource(user: TrashUser, id: string) {
+  const dir = entryDir(id);
+  const meta = await readMeta(dir);
+  if (!meta || !canSee(meta, user)) throw new Error("Trash entry not found");
+  return { abs: path.join(dir, ITEM), name: meta.name };
+}
+
 export async function listTrash(user: TrashUser): Promise<TrashEntry[]> {
   let dirs: fs.Dirent[];
   try {

@@ -33,8 +33,8 @@ type HomeData = {
   albumPath: string;
 };
 
-function thumb(path: string) {
-  return `/api/thumb?path=${encodeURIComponent(path)}`;
+function thumb(path: string, version: number) {
+  return `/api/thumb?path=${encodeURIComponent(path)}&v=${version}`;
 }
 
 function parentLabel(path: string) {
@@ -183,7 +183,7 @@ export default function PublicHome({
           {previews.length > 0 ? (
             previews.map((preview, index) => (
               <span className={`home-art-tile tile-${index}`} key={preview}>
-                <img src={thumb(preview)} alt="" />
+                <img src={thumb(preview, refreshToken)} alt="" />
               </span>
             ))
           ) : (
@@ -251,7 +251,7 @@ export default function PublicHome({
                 <div className="movie-thumb">
                   <VideoIcon className="movie-fallback" width={26} height={26} />
                   <img
-                    src={thumb(video.path)}
+                    src={thumb(video.path, refreshToken)}
                     alt=""
                     loading="lazy"
                     onError={(event) => {
@@ -295,7 +295,7 @@ export default function PublicHome({
                     album.covers.map((cover) => (
                       <img
                         key={cover}
-                        src={thumb(cover)}
+                        src={thumb(cover, refreshToken)}
                         alt=""
                         loading="lazy"
                         onError={(event) => {
