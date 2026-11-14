@@ -13,6 +13,7 @@ import {
   CameraIcon,
   CloseIcon,
   ClockIcon,
+  CopyIcon,
   DownloadIcon,
   EditIcon,
   FolderIcon,
@@ -140,7 +141,10 @@ export default function FileBrowser({
   const [viewer, setViewer] = useState<Item | null>(null);
   const [shareTarget, setShareTarget] = useState<Item | null>(null);
   const [tasks, setTasks] = useState<Task[]>([]);
-  const [clipboard, setClipboard] = useState<Item[]>([]);
+  const [clipboard, setClipboard] = useState<{
+    items: Item[];
+    op: "move" | "copy";
+  } | null>(null);
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [favoritePaths, setFavoritePaths] = useState<Set<string>>(new Set());
   const [dialog, setDialog] = useState<DialogState>(null);
@@ -289,7 +293,6 @@ export default function FileBrowser({
       setSearchResults(null);
       setViewer(null);
       setSelected(new Set());
-      setClipboard([]);
       setVisibleCount(PAGE_SIZE);
       setError("");
     };
@@ -312,6 +315,9 @@ export default function FileBrowser({
   const inPublic = path === "public" || path.startsWith("public/");
   const inPrivate = path === "private" || path.startsWith("private/");
   const inShared = path === "shared" || path.startsWith("shared/");
+  const cutPaths = new Set(
+    clipboard?.op === "move" ? clipboard.items.map((item) => item.path) : [],
+  );
 
   function updateUrl(nextMode: Mode, target: string) {
     const url =
@@ -554,6 +560,19 @@ export default function FileBrowser({
         event.preventDefault();
         setSelected(new Set(displayed.map((item) => item.path)));
       }
+      if ((event.ctrlKey || event.metaKey) && !typing && !viewer) {
+        const key = event.key.toLowerCase();
+        if (key === "x" && !inShared && selected.size > 0) {
+          event.preventDefault();
+          cutSelected();
+        } else if (key === "c" && selected.size > 0) {
+          event.preventDefault();
+          copySelected();
+        } else if (key === "v" && !inShared && clipboard) {
+          event.preventDefault();
+          void paste();
+        }
+      }
       if (event.key === "Delete" && !typing && !viewer && !inShared && selected.size > 0) {
         event.preventDefault();
         void bulkDelete();
@@ -565,7 +584,7 @@ export default function FileBrowser({
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [displayed, viewer, dialog, confirm, selected, inShared]);
+  }, [displayed, viewer, dialog, confirm, selected, inShared, clipboard]);
 
   async function bulkDelete() {
     if (inShared || selected.size === 0) return;
@@ -594,26 +613,36 @@ export default function FileBrowser({
   }
 
   function cutSelected() {
-    if (inShared) return;
-    setClipboard(displayed.filter((item) => selected.has(item.path)));
+    const items = displayed.filter((item) => selected.has(item.path));
+    if (items.length === 0) return;
+    setClipboard({ items, op: "move" });
+    setSelected(new Set());
+  }
+
+  function copySelected() {
+    const items = displayed.filter((item) => selected.has(item.path));
+    if (items.length === 0) return;
+    setClipboard({ items, op: "copy" });
     setSelected(new Set());
   }
 
   async function paste() {
-    if (inShared || clipboard.length === 0 || !path) return;
+    if (inShared || !clipboard || clipboard.items.length === 0 || !path) return;
+    const { items, op } = clipboard;
     let firstError = "";
-    let moved = 0;
-    for (const item of clipboard) {
+    let done = 0;
+    for (const item of items) {
       try {
-        await mutate({ action: "move", path: item.path, destDir: path });
-        moved += 1;
+        await mutate({ action: op, path: item.path, destDir: path });
+        done += 1;
       } catch (pasteError) {
-        firstError ||= pasteError instanceof Error ? pasteError.message : "Could not move";
+        firstError ||= pasteError instanceof Error ? pasteError.message : "Could not paste";
       }
     }
-    setClipboard([]);
+    // A copy can be pasted again; a move is finished once its items arrive.
+    if (op === "move") setClipboard(null);
     if (firstError) setError(firstError);
-    if (moved) toast(`Moved ${moved} item(s)`);
+    if (done) toast(`${op === "move" ? "Moved" : "Copied"} ${done} item(s)`);
     await refreshCurrent();
   }
 
@@ -627,6 +656,10 @@ export default function FileBrowser({
 
   async function moveInto(draggedPath: string, folderPath: string) {
     if (!draggedPath || draggedPath === folderPath) return;
+    if (folderPath === "shared" || folderPath.startsWith("shared/")) {
+      setError("Shared folders are read-only");
+      return;
+    }
     try {
       await mutate({ action: "move", path: draggedPath, destDir: folderPath });
       toast("Moved");
@@ -773,6 +806,16 @@ export default function FileBrowser({
             <UsersIcon />
           </button>
         ) : null}
+        <button
+          className="icon-btn"
+          title="Copy"
+          onClick={(event) => {
+            event.stopPropagation();
+            setClipboard({ items: [item], op: "copy" });
+          }}
+        >
+          <CopyIcon />
+        </button>
         {!inShared ? (
           <>
             <button
@@ -787,10 +830,10 @@ export default function FileBrowser({
             </button>
             <button
               className="icon-btn action-cut"
-              title="Cut"
+              title="Move (cut)"
               onClick={(event) => {
                 event.stopPropagation();
-                setClipboard([item]);
+                setClipboard({ items: [item], op: "move" });
               }}
             >
               <ScissorsIcon />
@@ -1006,24 +1049,29 @@ export default function FileBrowser({
             className="toolbar-actions"
             style={homeView ? { display: "none" } : undefined}
           >
-            {mode === "files" && clipboard.length > 0 && !inShared ? (
-              <button
-                className="btn small"
-                onClick={() => void paste()}
-                disabled={atRoot}
-                title={atRoot ? "Open Public or Private first" : undefined}
-              >
-                <ScissorsIcon /> Paste {clipboard.length > 1 ? `${clipboard.length} items` : "“" + clipboard[0].name + "”"}
-                <span
-                  className="muted"
-                  onClick={(event) => {
-                    event.stopPropagation();
-                    setClipboard([]);
-                  }}
+            {mode === "files" && clipboard && !inShared ? (
+              <>
+                <button
+                  className={`btn small ${clipboard.op === "move" ? "" : "primary"}`}
+                  onClick={() => void paste()}
+                  disabled={atRoot}
+                  title={atRoot ? "Open a folder to paste into" : "Paste (Ctrl+V)"}
                 >
-                  <CloseIcon width={14} height={14} />
-                </span>
-              </button>
+                  {clipboard.op === "move" ? <ScissorsIcon /> : <CopyIcon />}
+                  Paste{" "}
+                  {clipboard.items.length > 1
+                    ? `${clipboard.items.length} items`
+                    : `“${clipboard.items[0].name}”`}{" "}
+                  here
+                </button>
+                <button
+                  className="icon-btn"
+                  title="Cancel paste"
+                  onClick={() => setClipboard(null)}
+                >
+                  <CloseIcon />
+                </button>
+              </>
             ) : null}
             {mode === "files" && !inShared ? (
               <>
@@ -1153,10 +1201,13 @@ export default function FileBrowser({
             <button className="btn small" onClick={downloadSelected}>
               <DownloadIcon /> Download ZIP
             </button>
+            <button className="btn small" onClick={copySelected} title="Copy (Ctrl+C)">
+              <CopyIcon /> Copy
+            </button>
             {!inShared ? (
               <>
-                <button className="btn small" onClick={cutSelected}>
-                  <ScissorsIcon /> Cut
+                <button className="btn small" onClick={cutSelected} title="Move (Ctrl+X)">
+                  <ScissorsIcon /> Move
                 </button>
                 <button className="btn small danger" onClick={() => void bulkDelete()}>
                   <TrashIcon /> Delete
@@ -1225,8 +1276,8 @@ export default function FileBrowser({
             {visible.map((item) => (
               <div
                 className={`card ${selected.has(item.path) ? "selected" : ""} ${
-                  dragOverPath === item.path ? "drop-target" : ""
-                }`}
+                  cutPaths.has(item.path) ? "cut" : ""
+                } ${dragOverPath === item.path ? "drop-target" : ""}`}
                 key={item.path}
                 onClick={() => openItem(item)}
                 role="button"
@@ -1293,8 +1344,8 @@ export default function FileBrowser({
             {visible.map((item) => (
               <div
                 className={`list-row ${selected.has(item.path) ? "selected" : ""} ${
-                  dragOverPath === item.path ? "drop-target" : ""
-                }`}
+                  cutPaths.has(item.path) ? "cut" : ""
+                } ${dragOverPath === item.path ? "drop-target" : ""}`}
                 key={item.path}
                 onClick={() => openItem(item)}
                 draggable={mode === "files" && !inShared}

@@ -109,10 +109,17 @@ if a large file is rejected.
 
 - **New folder** creates a folder in the current location.
 - **Rename** changes the name of one selected item.
-- **Cut** marks items, then **Paste** moves them into the current folder.
+- **Copy** marks items to be copied; open the destination folder and choose
+  **Paste** to duplicate them there. The clipboard stays available, so you can
+  paste the same items into several folders.
+- **Move** (or the scissors icon) marks items; open the destination folder and
+  choose **Paste** to move them there. Cut items appear faded until pasted.
+- If a name already exists at the destination, a numbered copy is created
+  instead of overwriting anything.
 - **Delete** moves items to Trash.
-- Select multiple items with the checkboxes, then use **Download ZIP**, **Cut** or
-  **Delete** in the selection bar.
+- Select multiple items with the checkboxes, then use **Download ZIP**, **Copy**,
+  **Move** or **Delete** in the selection bar.
+- `Ctrl+C`/`Ctrl+X` mark the selection; `Ctrl+V` pastes into the current folder.
 - `Ctrl+A` selects everything on the page; `Esc` clears the selection.
 
 Folder downloads are ZIP streams and are prepared on the fly. Very large folders
@@ -178,6 +185,9 @@ authenticator, an admin must reset 2FA for you.
 |---|---|
 | `/` | Focus search |
 | `Ctrl+A` | Select all visible items |
+| `Ctrl+C` | Copy the selected items |
+| `Ctrl+X` | Cut (move) the selected items |
+| `Ctrl+V` | Paste into the current folder |
 | `Delete` | Move selected items to Trash |
 | `Esc` | Close the viewer/dialog or clear selection |
 

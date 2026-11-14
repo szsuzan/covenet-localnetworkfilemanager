@@ -210,6 +210,37 @@ export async function POST(req: NextRequest) {
       });
     }
 
+    if (body.action === "copy") {
+      const { abs: src, virtual } = resolveUserPath(user, body.path);
+      if (virtual === "public" || virtual === "private") {
+        return fail("Cannot copy a space");
+      }
+      const { abs: destDir, virtual: destVirtual } = resolveUserPath(
+        user,
+        body.destDir,
+      );
+      if (readOnly(destVirtual)) return fail("Shared folders are read-only", 403);
+      const dirStat = await fs.promises.stat(destDir);
+      if (!dirStat.isDirectory()) return fail("Destination is not a folder");
+      if (destDir === src || destDir.startsWith(src + path.sep)) {
+        return fail("Cannot copy a folder inside itself");
+      }
+      const [srcReal, destReal] = await Promise.all([
+        fs.promises.realpath(src),
+        fs.promises.realpath(destDir),
+      ]);
+      if (destReal === srcReal || destReal.startsWith(srcReal + path.sep)) {
+        return fail("Cannot copy a folder inside itself");
+      }
+      const dest = uniqueDestination(destDir, path.basename(src));
+      await fs.promises.cp(src, dest, { recursive: true, force: false, errorOnExist: true });
+      audit(user, "file.copy", `${virtual} -> ${destVirtual}`, req);
+      return NextResponse.json({
+        ok: true,
+        path: virtualJoin(destVirtual, path.basename(dest)),
+      });
+    }
+
     if (body.action === "delete") {
       const { abs: src, virtual } = resolveUserPath(user, body.path);
       if (readOnly(virtual)) return fail("Shared folders are read-only", 403);

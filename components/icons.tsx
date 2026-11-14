@@ -114,6 +114,12 @@ export const ScissorsIcon = (p: Props) => (
     <path d="M8.5 8.5 20 19M8.5 15.5 20 5" />
   </Svg>
 );
+export const CopyIcon = (p: Props) => (
+  <Svg {...p}>
+    <rect x="9" y="9" width="11" height="11" rx="2" />
+    <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1" />
+  </Svg>
+);
 export const CloseIcon = (p: Props) => (
   <Svg {...p}>
     <path d="M6 6l12 12M18 6 6 18" />

@@ -51,7 +51,7 @@ against the live service.
 app/
   page.tsx, files/, login/, admin/, security/, trash/   pages
   api/auth/          login, logout, password, 2FA
-  api/files/         list, create, rename, move, delete
+  api/files/         list, create, rename, move, copy, delete
   api/upload/        chunked uploads
   api/stream/        range streaming and downloads
   api/hls/           HLS playlist/segments and transcode starts
