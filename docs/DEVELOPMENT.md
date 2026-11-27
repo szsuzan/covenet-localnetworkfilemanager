@@ -99,7 +99,11 @@ scripts/
   mutation endpoints for a shared path.
 - Streaming uses HTTP range requests. Unsupported video formats start an HLS
   job; the client polls for readiness and plays the generated playlist.
-- Uploads are chunked; the server assembles and validates the final file.
+- Uploads are chunked at 24 MiB (the API caps a chunk at 32 MiB). The client
+  uses XHR so progress moves inside a chunk, retries transient network errors,
+  and keeps a screen wake lock while a transfer runs. The server keeps the
+  `.part` file and its offset, so an interrupted upload resumes from the last
+  confirmed chunk. Partial uploads older than 24 hours are pruned.
 - SQLite migrations are additive `ensureColumn` calls in `lib/db.ts`; keep the
   schema backward compatible.
 

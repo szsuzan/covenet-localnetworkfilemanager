@@ -102,6 +102,13 @@ Ways to upload:
 Large uploads run in chunks. The uploads panel shows progress and lets you pause,
 resume or cancel a transfer. You can leave the folder while an upload continues.
 
+Phones pause web apps when the screen locks or the app goes to the background.
+CoveNet keeps the screen awake while an upload is active and keeps the confirmed
+progress on the server. If the phone pauses or drops the connection, the upload
+resumes from the last completed chunk when you return to the app or the network
+comes back. On mobile, re-selecting the same file also continues a partial
+upload. Partial uploads are kept for 24 hours.
+
 The maximum file size is configured by the admin (`MAX_UPLOAD_GB`). Ask the admin
 if a large file is rejected.
 

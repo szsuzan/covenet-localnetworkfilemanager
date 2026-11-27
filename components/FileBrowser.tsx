@@ -36,8 +36,55 @@ import {
 } from "./icons";
 import { formatBytes, formatDate } from "./format";
 
-const CHUNK = 8 * 1024 * 1024;
+// Bigger chunks cut per-request overhead on phones; the API caps a chunk at 32 MiB.
+const CHUNK = 24 * 1024 * 1024;
 const PAGE_SIZE = 200;
+
+const pause = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
+
+type ChunkResult = { status: number; data: Record<string, unknown> };
+
+/** XHR instead of fetch so the progress bar moves inside a large chunk. */
+function putChunk(
+  url: string,
+  blob: Blob,
+  signal: AbortSignal,
+  onProgress: (loaded: number) => void,
+): Promise<ChunkResult> {
+  return new Promise((resolve, reject) => {
+    if (signal.aborted) {
+      reject(new DOMException("Aborted", "AbortError"));
+      return;
+    }
+    const xhr = new XMLHttpRequest();
+    let settled = false;
+    const finish = (callback: () => void) => {
+      if (settled) return;
+      settled = true;
+      signal.removeEventListener("abort", onAbort);
+      callback();
+    };
+    const onAbort = () => xhr.abort();
+    signal.addEventListener("abort", onAbort, { once: true });
+    xhr.open("PUT", url);
+    xhr.setRequestHeader("Content-Type", "application/octet-stream");
+    xhr.upload.onprogress = (event) => {
+      if (event.lengthComputable) onProgress(event.loaded);
+    };
+    xhr.onload = () => {
+      let data: Record<string, unknown> = {};
+      try {
+        data = JSON.parse(xhr.responseText || "{}");
+      } catch {
+        data = {};
+      }
+      finish(() => resolve({ status: xhr.status, data }));
+    };
+    xhr.onerror = () => finish(() => reject(new TypeError("Network error")));
+    xhr.onabort = () => finish(() => reject(new DOMException("Aborted", "AbortError")));
+    xhr.send(blob);
+  });
+}
 
 type Mode = "files" | "recent" | "favorites";
 
@@ -50,6 +97,7 @@ type Task = {
   dir: string;
   status: "uploading" | "paused" | "done" | "error";
   error?: string;
+  autoResume?: boolean;
 };
 
 type DialogState = { mode: "mkdir" } | { mode: "rename"; item: Item } | null;
@@ -208,6 +256,10 @@ export default function FileBrowser({
   const abortRefs = useRef(new Map<string, AbortController>());
   const pathRef = useRef(path);
   pathRef.current = path;
+  const tasksRef = useRef<Task[]>([]);
+  tasksRef.current = tasks;
+  const wakeLock = useRef<WakeLockSentinel | null>(null);
+  const resumeUpload = useRef<(task: Task) => Promise<void>>(async () => {});
 
   async function load(target: string, quiet = false) {
     if (!quiet) setLoading(true);
@@ -424,7 +476,7 @@ export default function FileBrowser({
   async function uploadOne(task: Task) {
     const controller = new AbortController();
     abortRefs.current.set(task.id, controller);
-    patchTask(task.id, { status: "uploading", error: undefined });
+    patchTask(task.id, { status: "uploading", error: undefined, autoResume: false });
 
     try {
       const init = await fetch("/api/upload", {
@@ -448,23 +500,42 @@ export default function FileBrowser({
       while (offset < task.size) {
         if (controller.signal.aborted) throw new DOMException("paused", "AbortError");
         const blob = task.file.slice(offset, offset + CHUNK);
-        const res = await fetch(
-          `/api/upload?id=${encodeURIComponent(task.id)}&offset=${offset}`,
-          {
-            method: "PUT",
-            headers: { "Content-Type": "application/octet-stream" },
-            body: blob,
-            signal: controller.signal,
-          },
-        );
-        const data = await res.json().catch(() => ({}));
-        if (res.status === 409 && typeof data.offset === "number") {
-          offset = data.offset;
+        let result: ChunkResult | null = null;
+        // Retry a chunk that failed on a flaky mobile link before giving up.
+        for (let attempt = 0; ; attempt += 1) {
+          try {
+            result = await putChunk(
+              `/api/upload?id=${encodeURIComponent(task.id)}&offset=${offset}`,
+              blob,
+              controller.signal,
+              (loaded) => {
+                patchTask(task.id, {
+                  loaded: Math.min(task.size, offset + loaded),
+                });
+              },
+            );
+          } catch (chunkError) {
+            if (controller.signal.aborted) throw chunkError;
+            if (attempt >= 3) throw chunkError;
+            await pause(1500 * (attempt + 1));
+            continue;
+          }
+          if (result.status === 409 || (result.status >= 200 && result.status < 300)) {
+            break;
+          }
+          if (result.status >= 500 && attempt < 3) {
+            await pause(1500 * (attempt + 1));
+            continue;
+          }
+          throw new Error(String(result.data.error || "Upload failed"));
+        }
+        if (!result) throw new Error("Upload failed");
+        if (result.status === 409 && typeof result.data.offset === "number") {
+          offset = Number(result.data.offset);
           patchTask(task.id, { loaded: offset });
           continue;
         }
-        if (!res.ok) throw new Error(data.error || "Upload failed");
-        offset = Number(data.offset);
+        offset = Number(result.data.offset);
         patchTask(task.id, { loaded: offset });
       }
 
@@ -477,13 +548,23 @@ export default function FileBrowser({
       const doneData = await done.json().catch(() => ({}));
       if (!done.ok) throw new Error(doneData.error || "Could not finish upload");
       patchTask(task.id, { status: "done", loaded: task.size });
+      await refreshCurrent();
     } catch (uploadError) {
       if (controller.signal.aborted) {
-        patchTask(task.id, { status: "paused" });
+        patchTask(task.id, { status: "paused", autoResume: false });
       } else {
+        const message =
+          uploadError instanceof Error ? uploadError.message : "Upload failed";
+        // The phone or browser dropped the connection. Keep the offset and resume
+        // automatically when the page is visible or the network returns.
+        const transient =
+          !navigator.onLine ||
+          uploadError instanceof TypeError ||
+          /network|fetch|load failed|connection/i.test(message);
         patchTask(task.id, {
-          status: "error",
-          error: uploadError instanceof Error ? uploadError.message : "Upload failed",
+          status: transient ? "paused" : "error",
+          autoResume: transient,
+          error: message,
         });
       }
     } finally {
@@ -511,7 +592,7 @@ export default function FileBrowser({
 
   function pauseTask(task: Task) {
     abortRefs.current.get(task.id)?.abort();
-    patchTask(task.id, { status: "paused" });
+    patchTask(task.id, { status: "paused", autoResume: false });
   }
 
   async function cancelTask(task: Task) {
@@ -523,6 +604,82 @@ export default function FileBrowser({
       body: JSON.stringify({ action: "abort", id: task.id }),
     }).catch(() => {});
   }
+
+  resumeUpload.current = uploadOne;
+
+  useEffect(() => {
+    function resume() {
+      if (document.visibilityState === "hidden" || !navigator.onLine) return;
+      const waiting = tasksRef.current.filter(
+        (task) =>
+          task.status === "paused" &&
+          task.autoResume &&
+          !abortRefs.current.has(task.id),
+      );
+      if (waiting.length === 0) return;
+      // Resume one at a time so a queued batch does not stampede the phone link.
+      void (async () => {
+        for (const task of waiting) {
+          const current = tasksRef.current.find((entry) => entry.id === task.id);
+          if (!current || current.status !== "paused" || !current.autoResume) continue;
+          await resumeUpload.current(current);
+        }
+      })();
+    }
+    window.addEventListener("online", resume);
+    document.addEventListener("visibilitychange", resume);
+    return () => {
+      window.removeEventListener("online", resume);
+      document.removeEventListener("visibilitychange", resume);
+    };
+  }, []);
+
+  const uploading = tasks.some((task) => task.status === "uploading");
+
+  useEffect(() => {
+    if (!uploading) {
+      void wakeLock.current?.release().catch(() => {});
+      wakeLock.current = null;
+      return;
+    }
+    if (!("wakeLock" in navigator)) return;
+    let cancelled = false;
+    const acquire = async () => {
+      if (cancelled || document.visibilityState !== "visible" || wakeLock.current) return;
+      try {
+        const sentinel = await navigator.wakeLock.request("screen");
+        if (cancelled) {
+          void sentinel.release();
+          return;
+        }
+        wakeLock.current = sentinel;
+        sentinel.addEventListener("release", () => {
+          wakeLock.current = null;
+        });
+      } catch {
+        /* the browser may refuse; uploads still work */
+      }
+    };
+    void acquire();
+    const onVisible = () => {
+      void acquire();
+    };
+    document.addEventListener("visibilitychange", onVisible);
+    return () => {
+      cancelled = true;
+      document.removeEventListener("visibilitychange", onVisible);
+    };
+  }, [uploading]);
+
+  useEffect(() => {
+    if (!uploading) return;
+    const warn = (event: BeforeUnloadEvent) => {
+      event.preventDefault();
+      event.returnValue = "";
+    };
+    window.addEventListener("beforeunload", warn);
+    return () => window.removeEventListener("beforeunload", warn);
+  }, [uploading]);
 
   async function submitDialog(value: string) {
     if (!dialog) return;
@@ -1470,6 +1627,12 @@ export default function FileBrowser({
               <CloseIcon />
             </button>
           </div>
+          {uploading || tasks.some((task) => task.status === "paused" && task.autoResume) ? (
+            <div className="uploads-note">
+              Keep CoveNet open. If your phone pauses the app, uploads resume when you
+              return.
+            </div>
+          ) : null}
           <div className="uploads-list">
             {tasks.map((task) => (
               <div
@@ -1519,13 +1682,20 @@ export default function FileBrowser({
                     {task.error}
                   </div>
                 ) : (
-                  <div className="progress">
-                    <span
-                      style={{
-                        width: `${task.size ? Math.min(100, (task.loaded / task.size) * 100) : 100}%`,
-                      }}
-                    />
-                  </div>
+                  <>
+                    <div className="progress">
+                      <span
+                        style={{
+                          width: `${task.size ? Math.min(100, (task.loaded / task.size) * 100) : 100}%`,
+                        }}
+                      />
+                    </div>
+                    {task.status === "paused" && task.autoResume ? (
+                      <div className="muted" style={{ marginTop: 4, fontSize: 11.5 }}>
+                        Resume automatically when the app is back online.
+                      </div>
+                    ) : null}
+                  </>
                 )}
               </div>
             ))}
