@@ -3,7 +3,7 @@ import path from "node:path";
 import { Readable } from "node:stream";
 import { type NextRequest } from "next/server";
 import { apiUser, fail } from "@/lib/api";
-import { mimeOf } from "@/lib/kinds";
+import { isInlineSafe, mimeOf } from "@/lib/kinds";
 import { resolveUserPath } from "@/lib/paths";
 
 export const runtime = "nodejs";
@@ -12,19 +12,6 @@ export const dynamic = "force-dynamic";
 function contentDisposition(name: string, download: boolean) {
   const ascii = name.replace(/[^\x20-\x7e]/g, "_").replace(/["\\]/g, "_");
   return `${download ? "attachment" : "inline"}; filename="${ascii}"; filename*=UTF-8''${encodeURIComponent(name)}`;
-}
-
-const INLINE_SAFE = new Set([
-  "jpg", "jpeg", "png", "gif", "webp", "avif", "bmp", "ico",
-  "mp4", "m4v", "webm", "ogv",
-  "mp3", "wav", "flac", "ogg", "oga", "opus", "m4a", "aac",
-  "pdf", "txt", "md", "log", "csv", "vtt", "srt",
-]);
-
-/** SVG/HTML/XML/JS can execute same-origin if opened directly — force download. */
-function isInlineSafe(name: string) {
-  const ext = path.extname(name).slice(1).toLowerCase();
-  return INLINE_SAFE.has(ext);
 }
 
 async function handler(req: NextRequest, head: boolean) {

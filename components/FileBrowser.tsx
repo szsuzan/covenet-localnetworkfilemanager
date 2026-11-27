@@ -968,7 +968,7 @@ export default function FileBrowser({
             <DownloadIcon />
           </a>
         )}
-        {!item.isDir && !inShared ? (
+        {!inShared ? (
           <button
             className="icon-btn"
             title="Temporary link"

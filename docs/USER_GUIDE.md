@@ -87,19 +87,24 @@ between named accounts only.
 
 ### Temporary download links
 
-A single file can be shared with a link instead of an account:
+A file or folder can be shared with a link instead of an account:
 
-1. Open the file in **Public** or your **Private** space.
-2. Use the **Temporary link** action on the file.
+1. Open the item in **Public** or your **Private** space.
+2. Use the **Temporary link** action.
 3. Choose **1 hour**, **24 hours** or **7 days**, then **Create link**.
-4. Copy the link and send it. Anyone who can reach CoveNet can download the
-   file until it expires, without signing in.
+4. Copy the link and send it. Anyone who can reach CoveNet can use it until it
+   expires, without signing in.
 
-Links are read-only downloads. You can revoke one at any time in the same
-dialog. The full URL is shown only when you create it, so copy it then; if you
-lose it, revoke it and create a new one. Expired links stop working, and
-renaming, moving or deleting the file invalidates its links. Folders and shared
-folders cannot be published this way.
+File links open a page where images, video, audio, PDFs and text files can be
+viewed or streamed directly, with a download button. Folder links open a
+read-only browse page; recipients can open files and download the whole folder as
+a ZIP. Hidden files and symlinks are not listed or included.
+
+Links are read-only. You can revoke one at any time in the same dialog. The full
+URL is shown only when you create it, so copy it then; if you lose it, revoke it
+and create a new one. Expired links stop working, and renaming, moving or
+deleting the item invalidates its links. Shared folders cannot be published this
+way.
 
 “Public” here means anyone who can reach the server — the LAN, the hotspot or
 Tailscale. It does not expose CoveNet to the internet by itself.

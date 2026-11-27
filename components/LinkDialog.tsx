@@ -129,8 +129,8 @@ export default function LinkDialog({
         </div>
         <div className="modal-body">
           <div className="muted" style={{ lineHeight: 1.5 }}>
-            Anyone with the link can download <strong>{item.name}</strong> until it
-            expires. No sign-in is needed.
+            Anyone with the link can {item.isDir ? "browse and download" : "view and download"}{" "}
+            <strong>{item.name}</strong> until it expires. No sign-in is needed.
           </div>
 
           <div className="link-create">

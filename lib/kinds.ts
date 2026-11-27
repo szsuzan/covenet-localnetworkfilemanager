@@ -57,3 +57,15 @@ export function kindOf(name: string, isDir = false): Kind {
 export function mimeOf(name: string) {
   return MIME[extension(name)] || "application/octet-stream";
 }
+
+const INLINE_SAFE = new Set([
+  "jpg", "jpeg", "png", "gif", "webp", "avif", "bmp", "ico",
+  "mp4", "m4v", "webm", "ogv",
+  "mp3", "wav", "flac", "ogg", "oga", "opus", "m4a", "aac",
+  "pdf", "txt", "md", "log", "csv", "vtt", "srt",
+]);
+
+/** SVG/HTML/XML/JS can execute same-origin if opened directly — force download. */
+export function isInlineSafe(name: string) {
+  return INLINE_SAFE.has(extension(name));
+}

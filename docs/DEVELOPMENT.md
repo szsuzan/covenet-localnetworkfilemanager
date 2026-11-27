@@ -62,7 +62,7 @@ app/
   api/shares/        read-only Private folder grants
   api/links/         expiring public file links
   api/admin/          users, stats, audit, cleanup, hotspot
-app/s/[token]/       public link page and download (no session)
+app/s/[token]/       public link page, view, download and folder ZIP (no session)
 components/
   FileBrowser.tsx    file list, uploads, bulk actions, shared space
   ShareDialog.tsx    choose users for a Private folder
@@ -77,7 +77,8 @@ lib/
   auth.ts, security.ts, loginGuard.ts, totp.ts, audit.ts
   paths.ts           Public/Private/Shared paths + traversal/symlink guard
   shares.ts          share grants, recipients, revocation
-  links.ts           temporary link tokens, expiry and resolution
+  links.ts           temporary link tokens, expiry, folder path resolution
+  linkStream.ts      public inline/attachment streaming with range support
   transcode.ts       HLS queue
   media.ts           ffprobe/ffmpeg helpers
   cleanup.ts, trash.ts, usage.ts, limits.ts
@@ -101,10 +102,12 @@ scripts/
   shared namespace requires a matching read grant. Do not bypass it.
 - Share writes are rejected in the files and upload routes; recipients never get
   mutation endpoints for a shared path.
-- Temporary links live under `/s/<token>` and `/s/<token>/download`. They do not
-  require a session. Only a SHA-256 hash of the token is stored; resolution
-  re-checks the owner, expiry and the normal path guards. Downloads are forced
-  attachments with `no-store`.
+- Temporary links live under `/s/<token>` and `/s/<token>/{view,download,zip}`.
+  They do not require a session. Only a SHA-256 hash of the token is stored;
+  resolution re-checks the owner, expiry and confines the target to the linked
+  file or folder root. File previews use an inline-safe extension allowlist,
+  downloads are forced attachments, and folder ZIPs skip hidden files and
+  symlinks. Everything is `no-store`.
 - Streaming uses HTTP range requests. Unsupported video formats start an HLS
   job; the client polls for readiness and plays the generated playlist.
 - Uploads are chunked at 24 MiB (the API caps a chunk at 32 MiB). The client

@@ -24,13 +24,15 @@ function tokenHash(token: string) {
 function shareable(user: LinkUser, virtualPath: string) {
   const { abs, virtual } = resolveUserPath(user, virtualPath);
   if (virtual === "public" || virtual === "private") {
-    throw new Error("Choose a file");
+    throw new Error("Choose a file or folder");
   }
   if (virtual === "shared" || virtual.startsWith("shared/")) {
     throw new Error("Cannot create a link for a shared folder");
   }
   const stat = fs.statSync(abs);
-  if (!stat.isFile()) throw new Error("Only files can have a temporary link");
+  if (!stat.isFile() && !stat.isDirectory()) {
+    throw new Error("Only files and folders can have a temporary link");
+  }
   return { abs, virtual };
 }
 
@@ -107,8 +109,33 @@ export function pruneExpiredLinks() {
   return Number(result.changes);
 }
 
-/** Resolve a public token to a real file, without a signed-in session. */
-export function resolveLink(token: string) {
+/** Resolve a public token (and optional path inside a folder link). */
+export type LinkTarget = {
+  id: number;
+  abs: string;
+  name: string;
+  rootName: string;
+  parts: string[];
+  isDir: boolean;
+  size: number;
+  mtime: number;
+  expiresAt: number;
+};
+
+function cleanSub(sub: string | null | undefined) {
+  const cleaned = (sub || "").replace(/\\/g, "/").replace(/^\/+|\/+$/g, "");
+  if (cleaned.includes("\0")) throw new Error("Not found");
+  const parts = cleaned ? cleaned.split("/") : [];
+  if (parts.some((part) => part === "." || part === ".." || part === "")) {
+    throw new Error("Not found");
+  }
+  return parts;
+}
+
+export function resolveLink(
+  token: string,
+  sub?: string | null,
+): LinkTarget {
   if (!/^[A-Za-z0-9_-]{20,100}$/.test(token)) throw new Error("Not found");
   const row = db()
     .prepare(
@@ -121,14 +148,32 @@ export function resolveLink(token: string) {
     | { id: number; path: string; expiresAt: number; owner: string }
     | undefined;
   if (!row) throw new Error("Not found");
+
   const { abs } = resolveUserPath({ username: row.owner }, row.path);
-  const stat = fs.statSync(abs);
-  if (!stat.isFile()) throw new Error("Not found");
+  const rootStat = fs.statSync(abs);
+  if (!rootStat.isFile() && !rootStat.isDirectory()) throw new Error("Not found");
+  const parts = cleanSub(sub);
+  if (!rootStat.isDirectory() && parts.length > 0) throw new Error("Not found");
+
+  const rootReal = fs.realpathSync(abs);
+  const candidate = parts.length ? path.resolve(rootReal, ...parts) : rootReal;
+  const targetReal = fs.realpathSync(candidate);
+  const relative = path.relative(rootReal, targetReal);
+  if (relative.startsWith("..") || path.isAbsolute(relative)) {
+    throw new Error("Not found");
+  }
+  const stat = fs.statSync(targetReal);
+  if (!stat.isFile() && !stat.isDirectory()) throw new Error("Not found");
+
   return {
     id: row.id,
-    abs,
-    name: path.basename(abs),
-    size: stat.size,
+    abs: targetReal,
+    name: path.basename(targetReal),
+    rootName: path.basename(rootReal),
+    parts,
+    isDir: stat.isDirectory(),
+    size: stat.isFile() ? stat.size : 0,
+    mtime: stat.mtimeMs,
     expiresAt: row.expiresAt,
   };
 }
