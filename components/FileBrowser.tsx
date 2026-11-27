@@ -7,6 +7,7 @@ import Viewer from "./Viewer";
 import { PromptDialog } from "./Dialogs";
 import ConfirmDialog from "./ConfirmDialog";
 import ShareDialog from "./ShareDialog";
+import LinkDialog from "./LinkDialog";
 import ThemeToggle from "./ThemeToggle";
 import PublicHome from "./PublicHome";
 import {
@@ -21,6 +22,7 @@ import {
   GridIcon,
   HomeIcon,
   KindIcon,
+  LinkIcon,
   ListIcon,
   LockIcon,
   LogoutIcon,
@@ -223,6 +225,7 @@ export default function FileBrowser({
   const [searching, setSearching] = useState(false);
   const [viewer, setViewer] = useState<Item | null>(null);
   const [shareTarget, setShareTarget] = useState<Item | null>(null);
+  const [linkTarget, setLinkTarget] = useState<Item | null>(null);
   const [tasks, setTasks] = useState<Task[]>([]);
   const [clipboard, setClipboard] = useState<{
     items: Item[];
@@ -965,6 +968,18 @@ export default function FileBrowser({
             <DownloadIcon />
           </a>
         )}
+        {!item.isDir && !inShared ? (
+          <button
+            className="icon-btn"
+            title="Temporary link"
+            onClick={(event) => {
+              event.stopPropagation();
+              setLinkTarget(item);
+            }}
+          >
+            <LinkIcon />
+          </button>
+        ) : null}
         {inPrivate && item.isDir ? (
           <button
             className="icon-btn"
@@ -998,16 +1013,6 @@ export default function FileBrowser({
               }}
             >
               <EditIcon />
-            </button>
-            <button
-              className="icon-btn action-cut"
-              title="Move (cut)"
-              onClick={(event) => {
-                event.stopPropagation();
-                setClipboard({ items: [item], op: "move" });
-              }}
-            >
-              <ScissorsIcon />
             </button>
             <button
               className="icon-btn"
@@ -1701,6 +1706,10 @@ export default function FileBrowser({
             ))}
           </div>
         </div>
+      ) : null}
+
+      {linkTarget ? (
+        <LinkDialog item={linkTarget} onClose={() => setLinkTarget(null)} />
       ) : null}
 
       {shareTarget ? (

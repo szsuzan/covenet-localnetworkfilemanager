@@ -37,6 +37,12 @@ The admin UI does not browse another user's Private folder or create public shar
 links. Disabling or deleting an account revokes its share grants. Owners manage
 grants from the folder's **Share** dialog.
 
+Users can also create **temporary download links** for individual files (1 hour,
+24 hours or 7 days). These are anonymous bearer links: anyone who can reach the
+server and has the URL can download until it expires. The admin UI does not list
+or create them; owners revoke them from the file's **Temporary link** dialog, and
+disabling or deleting the account removes them.
+
 ## Create and manage accounts
 
 ### Create an account

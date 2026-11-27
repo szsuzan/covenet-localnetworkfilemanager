@@ -120,6 +120,12 @@ export const CopyIcon = (p: Props) => (
     <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1" />
   </Svg>
 );
+export const LinkIcon = (p: Props) => (
+  <Svg {...p}>
+    <path d="M10 13a5 5 0 0 0 7.5.5l3-3a5 5 0 0 0-7-7l-1.8 1.8" />
+    <path d="M14 11a5 5 0 0 0-7.5-.5l-3 3a5 5 0 0 0 7 7l1.8-1.8" />
+  </Svg>
+);
 export const CloseIcon = (p: Props) => (
   <Svg {...p}>
     <path d="M6 6l12 12M18 6 6 18" />

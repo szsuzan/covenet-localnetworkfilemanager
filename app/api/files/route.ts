@@ -15,6 +15,7 @@ import {
   virtualParent,
 } from "@/lib/paths";
 import { receivedShareItems, revokeSharesUnder } from "@/lib/shares";
+import { revokeLinksUnder } from "@/lib/links";
 import { moveToTrash } from "@/lib/trash";
 import { audit } from "@/lib/audit";
 
@@ -146,10 +147,12 @@ export async function POST(req: NextRequest) {
 
   const readOnly = (virtual: string) =>
     virtual === "shared" || virtual.startsWith("shared/");
-  const revokePrivateShare = (virtual: string) => {
+  const revokePrivateRefs = (virtual: string) => {
     if (!virtual.startsWith("private/")) return;
     const rel = virtual.slice("private/".length);
-    if (rel) revokeSharesUnder(user.id, rel);
+    if (!rel) return;
+    revokeSharesUnder(user.id, rel);
+    revokeLinksUnder(user.id, rel);
   };
 
   try {
@@ -176,7 +179,7 @@ export async function POST(req: NextRequest) {
         return fail("A file or folder with that name already exists", 409);
       }
       await fs.promises.rename(src, dest);
-      revokePrivateShare(virtual);
+      revokePrivateRefs(virtual);
       audit(user, "file.rename", `${virtual} -> ${name}`, req);
       return NextResponse.json({
         ok: true,
@@ -205,7 +208,7 @@ export async function POST(req: NextRequest) {
       }
       const dest = uniqueDestination(destDir, path.basename(src));
       await fs.promises.rename(src, dest);
-      revokePrivateShare(virtual);
+      revokePrivateRefs(virtual);
       audit(user, "file.move", `${virtual} -> ${destVirtual}`, req);
       return NextResponse.json({
         ok: true,
@@ -252,7 +255,7 @@ export async function POST(req: NextRequest) {
       }
       await fs.promises.lstat(src);
       await moveToTrash(src, virtual, user.id);
-      revokePrivateShare(virtual);
+      revokePrivateRefs(virtual);
       audit(user, "file.delete", virtual, req);
       return NextResponse.json({ ok: true });
     }

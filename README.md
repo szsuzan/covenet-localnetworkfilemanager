@@ -181,6 +181,7 @@ at least 8 characters and 3 of: lowercase, uppercase, numbers, symbols.
 
 - Public space (everyone) and per-user Private space (owner only)
 - Share a Private folder read-only with selected users through **Shared with me**
+- Temporary per-file download links that expire after 1 hour, 24 hours or 7 days
 - Grid/list browsing, breadcrumbs, filename search, recent uploads, favorites
 - Multi-select, bulk ZIP download, folder download as ZIP, move/copy/paste, bulk delete
 - Drag-and-drop, whole-folder and phone-camera uploads; pause/resume/cancel
@@ -208,7 +209,8 @@ remaining actions. Summary:
 - CSRF protection via Origin + `Sec-Fetch-Site` checks on every mutation
 - Strict security headers and CSP; `X-Frame-Options`, `nosniff`, no-referrer
 - Path-traversal and symlink-escape guard on every file operation; private folders isolated per user
-- Private folders can be shared read-only with named users; no public links, writes or re-sharing
+- Private folders can be shared read-only with named users; no recipient writes or re-sharing
+- Optional per-file public download links with a 1-hour, 24-hour or 7-day expiry; tokens are stored hashed and can be revoked
 - SVG/HTML/XML/JS forced to download (no stored XSS); ZIP skips symlinks
 - Upload chunk and file-size caps
 - Audit log of logins, uploads, deletes, admin actions and password/2FA changes

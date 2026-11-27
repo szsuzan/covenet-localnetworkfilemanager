@@ -1,6 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { HLS_ROOT, PREVIEW_ROOT, THUMB_ROOT, UPLOAD_ROOT } from "./paths";
+import { pruneExpiredLinks } from "./links";
 import { cancelAllTranscodes } from "./transcode";
 import { purgeExpiredTrash } from "./trash";
 import { pathSize } from "./usage";
@@ -195,6 +196,7 @@ export async function runCleanup(): Promise<CleanupResult> {
     result.freedBytes += uploads.freed;
 
     result.trash = await purgeExpiredTrash(cfg.trashDays);
+    pruneExpiredLinks();
 
     const hlsAge = await pruneByAge(HLS_ROOT, cfg.hlsDays * DAY);
     const hlsSize = await pruneBySize(HLS_ROOT, cfg.hlsMaxBytes, true);

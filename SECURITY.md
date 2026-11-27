@@ -30,6 +30,7 @@ It is not a public-internet service.
 | Archives | ZIP walker refuses symlinks, so it cannot follow links outside the space |
 | Authorisation | Every API re-checks the session and per-space access; Private paths map to the owner, while read-only shares are checked against explicit grants |
 | Sharing | Private folders can be shared read-only with selected active users; recipients cannot write or re-share, and owner rename/move/delete revokes the grant |
+| Public links | Per-file bearer links, 1 hour to 7 days, read-only download; tokens are stored as SHA-256 hashes, source paths are re-resolved with the normal traversal/symlink guards, and disabling the owner or changing the file revokes access |
 | Audit | Logins, failures, uploads, deletes/restores, admin changes, password and 2FA events |
 
 ## Residual risks (accepted)
@@ -58,13 +59,16 @@ It is not a public-internet service.
 8. **No malware scanning.** Uploads are stored as-is; do not run untrusted binaries.
 9. **Sharing is read-only and application-level.** Private folders can be
    granted to named users; recipients can download/copy content, and root can
-   still read the underlying files. There are no public links or write grants.
+   still read the underlying files. There are no write grants.
 10. **SSH is still password-authenticated.** UFW now scopes 22 to the LAN and
     Tailscale; use keys before exposing the machine. See
     [Operations](docs/OPERATIONS.md#firewall).
 11. **Backups are on the same disk and unencrypted.** Use an external, encrypted
     destination.
 12. **No per-user quota.** A signed-in user can fill the disk.
+13. **Temporary links are bearer tokens.** Anyone who obtains the URL can
+    download the file until it expires. Treat the link as sensitive; it is only
+    as private as the network path (LAN, hotspot or Tailscale).
 
 ## Certificates
 

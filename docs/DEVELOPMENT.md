@@ -60,10 +60,13 @@ app/
   api/zip/            streamed ZIP downloads
   api/trash/, favorites/, recent/, watch/, search/, home/
   api/shares/        read-only Private folder grants
+  api/links/         expiring public file links
   api/admin/          users, stats, audit, cleanup, hotspot
+app/s/[token]/       public link page and download (no session)
 components/
   FileBrowser.tsx    file list, uploads, bulk actions, shared space
   ShareDialog.tsx    choose users for a Private folder
+  LinkDialog.tsx     create and revoke temporary file links
   Viewer.tsx         chooses a viewer by file kind
   VideoPlayer.tsx    custom player, HLS, resume
   PhotoViewer.tsx    zoom/pan/slideshow
@@ -74,6 +77,7 @@ lib/
   auth.ts, security.ts, loginGuard.ts, totp.ts, audit.ts
   paths.ts           Public/Private/Shared paths + traversal/symlink guard
   shares.ts          share grants, recipients, revocation
+  links.ts           temporary link tokens, expiry and resolution
   transcode.ts       HLS queue
   media.ts           ffprobe/ffmpeg helpers
   cleanup.ts, trash.ts, usage.ts, limits.ts
@@ -97,6 +101,10 @@ scripts/
   shared namespace requires a matching read grant. Do not bypass it.
 - Share writes are rejected in the files and upload routes; recipients never get
   mutation endpoints for a shared path.
+- Temporary links live under `/s/<token>` and `/s/<token>/download`. They do not
+  require a session. Only a SHA-256 hash of the token is stored; resolution
+  re-checks the owner, expiry and the normal path guards. Downloads are forced
+  attachments with `no-store`.
 - Streaming uses HTTP range requests. Unsupported video formats start an HLS
   job; the client polls for readiness and plays the generated playlist.
 - Uploads are chunked at 24 MiB (the API caps a chunk at 32 MiB). The client
@@ -110,8 +118,12 @@ scripts/
 ## Data model
 
 `data/app.db` contains users, sessions, favorites, watch progress, share grants,
-audit log and login throttle. `data/` also holds in-progress uploads, thumbnails,
-HLS cache and trash. The filesystem is the source of truth for file listings.
+temporary links, audit log and login throttle. `data/` also holds in-progress
+uploads, thumbnails, HLS cache and trash. The filesystem is the source of truth
+for file listings.
+
+Temporary links store the owner and virtual path plus an expiry; the token itself
+is never stored. Expired rows are removed by the cleanup job.
 
 Share grants are read-only and point at a folder relative to the owner's Private
 root. The `shared/<owner>/<folder>` namespace is resolved through the same

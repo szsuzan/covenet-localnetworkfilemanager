@@ -50,6 +50,16 @@ CREATE TABLE IF NOT EXISTS shares (
 );
 CREATE INDEX IF NOT EXISTS shares_grantee ON shares(grantee_id);
 CREATE INDEX IF NOT EXISTS shares_owner ON shares(owner_id, path);
+CREATE TABLE IF NOT EXISTS public_links (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  token_hash TEXT NOT NULL UNIQUE,
+  owner_id INTEGER NOT NULL,
+  path TEXT NOT NULL,
+  expires_at INTEGER NOT NULL,
+  created_at INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS public_links_owner ON public_links(owner_id);
+CREATE INDEX IF NOT EXISTS public_links_expiry ON public_links(expires_at);
 CREATE TABLE IF NOT EXISTS audit_log (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   user_id INTEGER,
