@@ -97,8 +97,12 @@ A file or folder can be shared with a link instead of an account:
 
 File links open a page where images, video, audio, PDFs and text files can be
 viewed or streamed directly, with a download button. Folder links open a
-read-only browse page; recipients can open files and download the whole folder as
-a ZIP. Hidden files and symlinks are not listed or included.
+read-only browse page with thumbnails; recipients can open files and download
+the whole folder as a ZIP. Hidden files and symlinks are not listed or included.
+
+`.mov` videos play where the browser supports them (Safari and most Chromium
+builds); otherwise the page shows a generated thumbnail and the download button.
+Formats such as MKV and AVI are shown as a thumbnail only.
 
 Links are read-only. You can revoke one at any time in the same dialog. The full
 URL is shown only when you create it, so copy it then; if you lose it, revoke it

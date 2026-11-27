@@ -30,7 +30,7 @@ It is not a public-internet service.
 | Archives | ZIP walker refuses symlinks, so it cannot follow links outside the space |
 | Authorisation | Every API re-checks the session and per-space access; Private paths map to the owner, while read-only shares are checked against explicit grants |
 | Sharing | Private folders can be shared read-only with selected active users; recipients cannot write or re-share, and owner rename/move/delete revokes the grant |
-| Public links | Temporary bearer links for files and folders, 1 hour to 7 days. Tokens are stored as SHA-256 hashes; paths are re-resolved inside the linked root with traversal and symlink checks. File previews are inline only for a safe extension allowlist, downloads are forced attachments, and folder listings/ZIPs skip hidden files and symlinks. Disabling the owner, renaming/moving/deleting the item or expiry revokes access |
+| Public links | Temporary bearer links for files and folders, 1 hour to 7 days. Tokens are stored as SHA-256 hashes; paths are re-resolved inside the linked root with traversal and symlink checks. File previews are inline only for a safe extension allowlist (plus MOV video), downloads are forced attachments, and folder listings/ZIPs skip hidden files and symlinks. Thumbnails are generated from resolved targets only. Disabling the owner, renaming/moving/deleting the item or expiry revokes access |
 | Audit | Logins, failures, uploads, deletes/restores, admin changes, password and 2FA events |
 
 ## Residual risks (accepted)

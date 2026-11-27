@@ -181,7 +181,7 @@ at least 8 characters and 3 of: lowercase, uppercase, numbers, symbols.
 
 - Public space (everyone) and per-user Private space (owner only)
 - Share a Private folder read-only with selected users through **Shared with me**
-- Temporary links for files and folders that expire after 1 hour, 24 hours or 7 days; files can be viewed or streamed, folders browsed and downloaded as ZIP
+- Temporary links for files and folders that expire after 1 hour, 24 hours or 7 days; files can be viewed or streamed, folders browsed with thumbnails and downloaded as ZIP
 - Grid/list browsing, breadcrumbs, filename search, recent uploads, favorites
 - Multi-select, bulk ZIP download, folder download as ZIP, move/copy/paste, bulk delete
 - Drag-and-drop, whole-folder and phone-camera uploads; pause/resume/cancel

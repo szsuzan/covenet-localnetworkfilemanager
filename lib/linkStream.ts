@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import { Readable } from "node:stream";
 import { type NextRequest } from "next/server";
-import { isInlineSafe, mimeOf } from "./kinds";
+import { extension, isInlineSafe, mimeOf } from "./kinds";
 import { resolveLink } from "./links";
 
 function contentDisposition(name: string, download: boolean) {
@@ -34,7 +34,9 @@ export async function serveLinkFile(
   const stat = await fs.promises.stat(target.abs).catch(() => null);
   if (!stat?.isFile()) return notFound();
 
-  const inline = options.inline && isInlineSafe(target.name);
+  const inline =
+    options.inline &&
+    (isInlineSafe(target.name) || extension(target.name) === "mov");
   const size = stat.size;
   const headers = new Headers({
     "Content-Type": inline ? mimeOf(target.name) : "application/octet-stream",

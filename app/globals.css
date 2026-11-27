@@ -1279,9 +1279,17 @@ pre.text-preview {
 .link-entry-icon {
   display: grid;
   place-items: center;
-  width: 24px;
-  flex: 0 0 24px;
+  width: 34px;
+  flex: 0 0 34px;
   color: var(--muted);
+}
+
+.link-entry-thumb {
+  width: 34px;
+  height: 34px;
+  border-radius: 6px;
+  background: var(--thumb-bg);
+  object-fit: cover;
 }
 
 .link-entry-name {
@@ -1332,6 +1340,13 @@ pre.text-preview {
   display: block;
   width: 100%;
   margin-top: 16px;
+}
+
+.link-preview-note {
+  margin: 8px 0 0;
+  color: var(--muted);
+  font-size: 11.5px;
+  line-height: 1.4;
 }
 
 .link-preview-doc {

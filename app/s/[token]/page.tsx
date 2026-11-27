@@ -4,7 +4,8 @@ import path from "node:path";
 import type { Metadata } from "next";
 import { formatBytes, formatDate } from "@/components/format";
 import { KindIcon } from "@/components/icons";
-import { isInlineSafe, kindOf } from "@/lib/kinds";
+import PublicThumb from "@/components/PublicThumb";
+import { extension, isInlineSafe, kindOf } from "@/lib/kinds";
 import { resolveLink, type LinkTarget } from "@/lib/links";
 
 export const dynamic = "force-dynamic";
@@ -21,11 +22,19 @@ type Entry = {
   rel: string;
   isDir: boolean;
   size: number;
+  mtime: number;
   kind: string;
 };
 
 function href(token: string, sub?: string) {
   return `/s/${token}${sub ? `?p=${encodeURIComponent(sub)}` : ""}`;
+}
+
+function thumbHref(token: string, parts: string[], mtime: number) {
+  const query = new URLSearchParams();
+  if (parts.length) query.set("p", parts.join("/"));
+  query.set("v", String(Math.floor(mtime)));
+  return `/s/${token}/thumb?${query.toString()}`;
 }
 
 function Brand() {
@@ -100,6 +109,7 @@ async function listFolder(target: LinkTarget) {
       rel: [...target.parts, entry.name].join("/"),
       isDir: stat.isDirectory(),
       size: stat.size,
+      mtime: stat.mtimeMs,
       kind: kindOf(entry.name, stat.isDirectory()),
     });
   }
@@ -183,7 +193,14 @@ export default async function SharedFilePage({
               {entries.map((entry) => (
                 <a className="link-entry" href={href(token, entry.rel)} key={entry.rel}>
                   <span className="link-entry-icon">
-                    <KindIcon kind={entry.kind} size={18} />
+                    <PublicThumb
+                      kind={entry.kind}
+                      src={
+                        ["image", "video", "pdf"].includes(entry.kind)
+                          ? thumbHref(token, entry.rel.split("/"), entry.mtime)
+                          : undefined
+                      }
+                    />
                   </span>
                   <span className="link-entry-name" title={entry.name}>
                     {entry.name}
@@ -216,15 +233,23 @@ export default async function SharedFilePage({
   }
 
   const kind = kindOf(target.name);
+  const ext = extension(target.name);
   const textPreview =
     kind === "text" && isInlineSafe(target.name) && target.size <= 512 * 1024
       ? await fs.promises.readFile(target.abs, "utf8").catch(() => null)
       : null;
+  const playableVideo = kind === "video" && (isInlineSafe(target.name) || ext === "mov");
   const canPreview =
-    isInlineSafe(target.name) &&
-    (["image", "video", "audio", "pdf"].includes(kind) || textPreview !== null);
+    textPreview !== null ||
+    kind === "video" ||
+    (["image", "audio", "pdf"].includes(kind) && isInlineSafe(target.name));
   const parent = target.parts.slice(0, -1).join("/");
-  const download = `/s/${token}/download${target.parts.length ? `?p=${encodeURIComponent(target.parts.join("/"))}` : ""}`;
+  const query = target.parts.length
+    ? `?p=${encodeURIComponent(target.parts.join("/"))}`
+    : "";
+  const view = `/s/${token}/view${query}`;
+  const thumb = thumbHref(token, target.parts, target.mtime);
+  const download = `/s/${token}/download${query}`;
 
   return (
     <main className="link-page">
@@ -238,6 +263,29 @@ export default async function SharedFilePage({
         {canPreview ? (
           kind === "text" ? (
             <pre className="link-preview-text">{textPreview}</pre>
+          ) : kind === "video" ? (
+            playableVideo ? (
+              <>
+                <video
+                  className="link-preview-video"
+                  src={view}
+                  poster={thumb}
+                  controls
+                  playsInline
+                  preload="metadata"
+                />
+                <p className="link-preview-note">
+                  If the video does not play in this browser, download it.
+                </p>
+              </>
+            ) : (
+              <>
+                <img className="link-preview-image" src={thumb} alt={target.name} />
+                <p className="link-preview-note">
+                  This video format may not play in a browser. Download it to watch.
+                </p>
+              </>
+            )
           ) : (
             <Preview token={token} target={target} />
           )
