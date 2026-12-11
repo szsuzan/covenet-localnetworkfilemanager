@@ -77,6 +77,12 @@ CREATE TABLE IF NOT EXISTS login_throttle (
   first_at INTEGER NOT NULL,
   locked_until INTEGER NOT NULL
 );
+CREATE TABLE IF NOT EXISTS public_owners (
+  path TEXT PRIMARY KEY,
+  owner_id INTEGER NOT NULL,
+  created_at INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS public_owners_owner ON public_owners(owner_id);
 `;
 
 const globalForDb = globalThis as unknown as { __coveDb?: DatabaseSync };

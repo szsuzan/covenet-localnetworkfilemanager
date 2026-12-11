@@ -18,6 +18,14 @@ import { receivedShareItems, revokeSharesUnder } from "@/lib/shares";
 import { revokeLinksUnder, revokePublicLinks } from "@/lib/links";
 import { moveToTrash } from "@/lib/trash";
 import { audit } from "@/lib/audit";
+import {
+  canDeletePath,
+  forgetOwner,
+  moveOwner,
+  ownerFromMap,
+  ownershipMap,
+  recordOwner,
+} from "@/lib/owners";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -29,6 +37,7 @@ type Item = {
   size: number;
   mtime: number;
   kind: string;
+  canDelete?: boolean;
 };
 
 async function rootListing(user: SessionUser) {
@@ -121,6 +130,17 @@ async function list(user: SessionUser, rel: string) {
         ? -1
         : 1,
   );
+
+  const owners = virtual.startsWith("public") ? ownershipMap() : null;
+  for (const item of items) {
+    item.canDelete = virtual.startsWith("shared")
+      ? false
+      : virtual.startsWith("public")
+        ? user.role === "admin" ||
+          (owners ? ownerFromMap(owners, item.path) === user.id : false)
+        : true;
+  }
+
   return { path: virtual, parent: virtualParent(virtual), items };
 }
 
@@ -170,6 +190,7 @@ export async function POST(req: NextRequest) {
       if (readOnly(target)) return fail("Shared folders are read-only", 403);
       const { abs } = resolveUserPath(user, target);
       await fs.promises.mkdir(abs);
+      recordOwner(target, user.id);
       audit(user, "folder.create", target, req);
       return NextResponse.json({ ok: true, path: target });
     }
@@ -186,12 +207,14 @@ export async function POST(req: NextRequest) {
         return fail("A file or folder with that name already exists", 409);
       }
       await fs.promises.rename(src, dest);
+      const next = virtualJoin(virtualParent(virtual), name);
+      moveOwner(virtual, next, user.id);
       revokePrivateRefs(virtual);
       revokePublicRefs(virtual);
       audit(user, "file.rename", `${virtual} -> ${name}`, req);
       return NextResponse.json({
         ok: true,
-        path: virtualJoin(virtualParent(virtual), name),
+        path: next,
       });
     }
 
@@ -216,12 +239,14 @@ export async function POST(req: NextRequest) {
       }
       const dest = uniqueDestination(destDir, path.basename(src));
       await fs.promises.rename(src, dest);
+      const movedPath = virtualJoin(destVirtual, path.basename(dest));
+      moveOwner(virtual, movedPath, user.id);
       revokePrivateRefs(virtual);
       revokePublicRefs(virtual);
       audit(user, "file.move", `${virtual} -> ${destVirtual}`, req);
       return NextResponse.json({
         ok: true,
-        path: virtualJoin(destVirtual, path.basename(dest)),
+        path: movedPath,
       });
     }
 
@@ -250,10 +275,12 @@ export async function POST(req: NextRequest) {
       }
       const dest = uniqueDestination(destDir, path.basename(src));
       await fs.promises.cp(src, dest, { recursive: true, force: false, errorOnExist: true });
+      const copiedPath = virtualJoin(destVirtual, path.basename(dest));
+      recordOwner(copiedPath, user.id);
       audit(user, "file.copy", `${virtual} -> ${destVirtual}`, req);
       return NextResponse.json({
         ok: true,
-        path: virtualJoin(destVirtual, path.basename(dest)),
+        path: copiedPath,
       });
     }
 
@@ -263,8 +290,15 @@ export async function POST(req: NextRequest) {
       if (virtual === "public" || virtual === "private") {
         return fail("Cannot delete a space");
       }
+      if (!canDeletePath(user, virtual)) {
+        return fail("Only the owner or an admin can delete this", 403);
+      }
+      const creatorId = virtual.startsWith("public")
+        ? ownerFromMap(ownershipMap(), virtual)
+        : user.id;
       await fs.promises.lstat(src);
-      await moveToTrash(src, virtual, user.id);
+      await moveToTrash(src, virtual, user.id, creatorId);
+      forgetOwner(virtual);
       revokePrivateRefs(virtual);
       revokePublicRefs(virtual);
       audit(user, "file.delete", virtual, req);

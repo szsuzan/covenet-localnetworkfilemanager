@@ -10,6 +10,7 @@ import {
   virtualParent,
 } from "./paths";
 import { pathSize } from "./usage";
+import { recordOwner } from "./owners";
 
 const META = "meta.json";
 const ITEM = "item";
@@ -19,6 +20,7 @@ export type TrashMeta = {
   originalPath: string;
   name: string;
   ownerId: number;
+  creatorId?: number | null;
   deletedAt: number;
 };
 
@@ -50,6 +52,12 @@ export function canSee(meta: TrashMeta, user: TrashUser) {
   return meta.originalPath.startsWith("private/") && meta.ownerId === user.id;
 }
 
+/** Permanent deletion: admin, or whoever created the item. */
+export function canDeleteTrash(meta: TrashMeta, user: TrashUser & { role: string }) {
+  if (user.role === "admin") return true;
+  return (meta.creatorId ?? meta.ownerId) === user.id;
+}
+
 async function readMeta(dir: string): Promise<TrashMeta | null> {
   try {
     const parsed = JSON.parse(
@@ -76,6 +84,7 @@ export async function moveToTrash(
   absSrc: string,
   originalPath: string,
   ownerId: number,
+  creatorId?: number | null,
 ) {
   const id = `${Date.now()}_${crypto.randomBytes(4).toString("hex")}`;
   const dir = path.join(TRASH_ROOT, id);
@@ -86,6 +95,7 @@ export async function moveToTrash(
     originalPath,
     name: path.basename(absSrc),
     ownerId,
+    creatorId: creatorId ?? null,
     deletedAt: Date.now(),
   };
   await fs.promises.writeFile(path.join(dir, META), JSON.stringify(meta));
@@ -151,15 +161,22 @@ export async function restoreTrash(user: TrashUser, id: string) {
   await move(path.join(dir, ITEM), dest);
   await fs.promises.rm(dir, { recursive: true, force: true });
 
-  return {
-    path: virtualJoin(virtualParent(meta.originalPath), path.basename(dest)),
-  };
+  const restored = virtualJoin(virtualParent(meta.originalPath), path.basename(dest));
+  if (meta.creatorId) recordOwner(restored, meta.creatorId);
+
+  return { path: restored };
 }
 
-export async function deleteTrashEntry(user: TrashUser, id: string) {
+export async function deleteTrashEntry(
+  user: TrashUser & { role: string },
+  id: string,
+) {
   const dir = entryDir(id);
   const meta = await readMeta(dir);
   if (!meta || !canSee(meta, user)) throw new Error("Trash entry not found");
+  if (!canDeleteTrash(meta, user)) {
+    throw new Error("Only the owner or an admin can delete this");
+  }
   await fs.promises.rm(dir, { recursive: true, force: true });
 }
 

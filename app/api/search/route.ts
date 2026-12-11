@@ -11,6 +11,7 @@ import {
   virtualJoin,
   type SpaceUser,
 } from "@/lib/paths";
+import { ownerFromMap, ownershipMap } from "@/lib/owners";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -33,6 +34,7 @@ export async function GET(req: NextRequest) {
   const since = sinceDays > 0 ? Date.now() - sinceDays * 24 * 60 * 60 * 1000 : 0;
 
   const items: unknown[] = [];
+  const owners = ownershipMap();
   let scanned = 0;
   const queue: ScanNode[] = [
     { dir: PUBLIC_ROOT, virtual: "public", depth: 0 },
@@ -92,13 +94,19 @@ export async function GET(req: NextRequest) {
       const kind = kindOf(entry.name, isDir);
       if (type && kind !== type) continue;
       if (since && stat.mtimeMs < since) continue;
+      const itemPath = virtualJoin(node.virtual, entry.name);
       items.push({
         name: entry.name,
-        path: virtualJoin(node.virtual, entry.name),
+        path: itemPath,
         isDir,
         size: isDir ? 0 : stat.size,
         mtime: Math.floor(stat.mtimeMs),
         kind,
+        canDelete: node.virtual.startsWith("shared")
+          ? false
+          : node.virtual.startsWith("public")
+            ? user.role === "admin" || ownerFromMap(owners, itemPath) === user.id
+            : true,
       });
     }
   }

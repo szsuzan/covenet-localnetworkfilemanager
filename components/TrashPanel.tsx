@@ -16,6 +16,8 @@ type Entry = {
   isDir: boolean;
   kind: string;
   scope: "public" | "private";
+  ownerId: number;
+  creatorId?: number | null;
 };
 
 function TrashThumb({ entry }: { entry: Entry }) {
@@ -195,8 +197,22 @@ export default function TrashPanel({ user }: { user: SessionUser }) {
                         </button>
                         <button
                           className="btn small danger"
-                          disabled={busy || readOnly}
-                          title={readOnly ? "Your account is read-only" : undefined}
+                          disabled={
+                            busy ||
+                            readOnly ||
+                            !(
+                              user.role === "admin" ||
+                              (entry.creatorId ?? entry.ownerId) === user.id
+                            )
+                          }
+                          title={
+                            user.role === "admin" ||
+                            (entry.creatorId ?? entry.ownerId) === user.id
+                              ? readOnly
+                                ? "Your account is read-only"
+                                : undefined
+                              : "Only the owner or an admin can delete this"
+                          }
                           onClick={() => permanentDelete(entry)}
                         >
                           <TrashIcon /> Delete

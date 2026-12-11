@@ -11,6 +11,7 @@ import {
   virtualJoin,
 } from "@/lib/paths";
 import { diskStats } from "@/lib/usage";
+import { recordOwner } from "@/lib/owners";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -120,6 +121,7 @@ export async function POST(req: NextRequest) {
       await fs.promises.rename(part, dest);
       fs.rmSync(metaPath(body.id), { force: true });
       const virtual = virtualJoin(meta.dir, path.basename(dest));
+      recordOwner(virtual, user.id);
       audit(user, "file.upload", virtual, req);
       return NextResponse.json({ path: virtual });
     } catch (error) {
