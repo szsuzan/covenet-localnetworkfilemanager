@@ -462,6 +462,8 @@ export default function FileBrowser({
 
   const displayed = searchResults ?? (mode === "files" ? sorted : special);
   const visible = displayed.slice(0, visibleCount);
+  const selectedItems = displayed.filter((item) => selected.has(item.path));
+  const canDeleteSelection = selectedItems.every((item) => item.canDelete !== false);
 
   useEffect(() => {
     setSelected((current) => {
@@ -922,7 +924,16 @@ export default function FileBrowser({
           void paste();
         }
       }
-      if (event.key === "Delete" && !typing && !viewer && !overlayOpen && !inShared && user.canUpload && selected.size > 0) {
+      if (
+        event.key === "Delete" &&
+        !typing &&
+        !viewer &&
+        !overlayOpen &&
+        !inShared &&
+        user.canUpload &&
+        selected.size > 0 &&
+        canDeleteSelection
+      ) {
         event.preventDefault();
         void bulkDelete();
       }
@@ -938,6 +949,13 @@ export default function FileBrowser({
   async function bulkDelete() {
     if (inShared || !user.canUpload || selected.size === 0) return;
     const paths = Array.from(selected);
+    const blocked = displayed.some(
+      (item) => selected.has(item.path) && item.canDelete === false,
+    );
+    if (blocked) {
+      setError("Only the owner or an admin can delete some of the selected items");
+      return;
+    }
     setConfirm({
       title: "Move to trash",
       message: `Move ${paths.length} item(s) to the trash? You can restore them within 30 days.`,
@@ -1192,16 +1210,26 @@ export default function FileBrowser({
             >
               <EditIcon />
             </button>
-            <button
-              className="icon-btn"
-              title="Move to trash"
-              onClick={(event) => {
-                event.stopPropagation();
-                void removeItem(item);
-              }}
-            >
-              <TrashIcon />
-            </button>
+            {item.canDelete !== false ? (
+              <button
+                className="icon-btn"
+                title="Move to trash"
+                onClick={(event) => {
+                  event.stopPropagation();
+                  void removeItem(item);
+                }}
+              >
+                <TrashIcon />
+              </button>
+            ) : (
+              <button
+                className="icon-btn"
+                title="Only the owner or an admin can delete this"
+                disabled
+              >
+                <TrashIcon />
+              </button>
+            )}
           </>
         ) : null}
       </>
@@ -1579,7 +1607,16 @@ export default function FileBrowser({
                 <button className="btn small" onClick={cutSelected} title="Move (Ctrl+X)">
                   <ScissorsIcon /> Move
                 </button>
-                <button className="btn small danger" onClick={() => void bulkDelete()}>
+                <button
+                  className="btn small danger"
+                  disabled={!canDeleteSelection}
+                  title={
+                    canDeleteSelection
+                      ? undefined
+                      : "Only the owner or an admin can delete the selected items"
+                  }
+                  onClick={() => void bulkDelete()}
+                >
                   <TrashIcon /> Delete
                 </button>
               </>
