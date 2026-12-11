@@ -2,6 +2,7 @@ import { NextResponse, type NextRequest } from "next/server";
 import { apiUser, fail, originOk, safeError } from "@/lib/api";
 import { audit } from "@/lib/audit";
 import { createLink, listLinks, revokeLink } from "@/lib/links";
+import { linkOriginForRequest } from "@/lib/linkOrigin";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -12,7 +13,10 @@ export async function GET(req: NextRequest) {
   const target = new URL(req.url).searchParams.get("path");
   if (!target) return fail("Missing path");
   try {
-    return NextResponse.json({ links: listLinks(user, target) });
+    return NextResponse.json({
+      links: listLinks(user, target),
+      origin: linkOriginForRequest(req) || null,
+    });
   } catch (error) {
     return fail(safeError(error, "Could not load links"));
   }
@@ -33,10 +37,11 @@ export async function POST(req: NextRequest) {
       if (!body.path) return fail("Missing path");
       const hours = Number(body.hours);
       const link = createLink(user, body.path, hours);
+      const origin = linkOriginForRequest(req);
       audit(user, "link.create", `${body.path} · ${hours}h`, req);
       return NextResponse.json({
         id: link.id,
-        url: link.url,
+        url: origin ? `${origin}${link.url}` : link.url,
         expiresAt: link.expiresAt,
         links: listLinks(user, body.path),
       });
