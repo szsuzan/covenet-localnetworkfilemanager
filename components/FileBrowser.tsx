@@ -397,6 +397,26 @@ export default function FileBrowser({
     };
   }, [query, searchRefresh, searchType, searchSince]);
 
+  // Keep ?q= in the URL so browser Back/Forward move between search and folder.
+  useEffect(() => {
+    if (mode !== "files") return;
+    const q = query.trim();
+    const url = new URL(window.location.href);
+    const current = url.searchParams.get("q") || "";
+    if (q.length >= 2) {
+      if (current === q) return;
+      url.searchParams.set("q", q);
+      if (current) {
+        window.history.replaceState(window.history.state, "", url);
+      } else {
+        window.history.pushState(window.history.state, "", url);
+      }
+    } else if (current) {
+      url.searchParams.delete("q");
+      window.history.pushState(window.history.state, "", url);
+    }
+  }, [query, mode]);
+
   useEffect(() => {
     if (!menuOpen) return;
     const onClick = (event: MouseEvent) => {
@@ -419,7 +439,8 @@ export default function FileBrowser({
       setPath(nextPath);
       setQuery(params.get("q") || "");
       setSearchResults(null);
-      setViewer(null);
+      const state = window.history.state as { file?: Item } | null;
+      setViewer(state?.file ?? null);
       setSelected(new Set());
       setVisibleCount(PAGE_SIZE);
       setError("");
@@ -495,7 +516,42 @@ export default function FileBrowser({
 
   function openItem(item: Item) {
     if (item.isDir) navigate(item.path);
-    else setViewer(item);
+    else openViewer(item);
+  }
+
+  function openViewer(item: Item) {
+    setViewer(item);
+    try {
+      window.history.pushState(
+        { ...(window.history.state || {}), file: item },
+        "",
+        window.location.href,
+      );
+    } catch {
+      /* history is best-effort */
+    }
+  }
+
+  function selectViewer(item: Item) {
+    setViewer(item);
+    try {
+      window.history.replaceState(
+        { ...(window.history.state || {}), file: item },
+        "",
+        window.location.href,
+      );
+    } catch {
+      /* history is best-effort */
+    }
+  }
+
+  function closeViewer() {
+    const state = window.history.state as { file?: Item } | null;
+    if (state?.file) {
+      window.history.back();
+      return;
+    }
+    setViewer(null);
   }
 
   async function mutate(body: Record<string, unknown>) {
@@ -1899,8 +1955,8 @@ export default function FileBrowser({
         <Viewer
           items={displayed}
           current={viewer}
-          onClose={() => setViewer(null)}
-          onSelect={(item) => setViewer(item)}
+          onClose={closeViewer}
+          onSelect={selectViewer}
         />
       ) : null}
 
