@@ -89,28 +89,28 @@ export default function LinksPanel() {
             <p>Use the link button on any file or folder to share it temporarily.</p>
           </div>
         ) : (
-          <div className="home-files panel">
+          <div className="panel links-panel">
             {links.map((link) => {
               const { name, parent } = labels(link.path);
               return (
-                <div className="home-file-row" key={link.id}>
-                  <span className="home-file-icon">
+                <div className="link-item" key={link.id}>
+                  <span className="link-item-icon">
                     <LinkIcon />
                   </span>
-                  <span className="home-file-name">
-                    {name}
-                    <small>{parent}</small>
-                  </span>
-                  <span className="home-file-size">
-                    Expires {formatDate(link.expiresAt)}
-                  </span>
-                  <button
-                    className="btn small danger"
-                    disabled={busy === link.id}
-                    onClick={() => void revoke(link)}
-                  >
-                    {busy === link.id ? "Revoking…" : "Revoke"}
-                  </button>
+                  <div className="link-item-main">
+                    <strong title={name}>{name}</strong>
+                    <span title={parent}>{parent}</span>
+                  </div>
+                  <div className="link-item-meta">
+                    <span className="muted">Expires {formatDate(link.expiresAt)}</span>
+                    <button
+                      className="btn small danger"
+                      disabled={busy === link.id}
+                      onClick={() => void revoke(link)}
+                    >
+                      {busy === link.id ? "Revoking…" : "Revoke"}
+                    </button>
+                  </div>
                 </div>
               );
             })}

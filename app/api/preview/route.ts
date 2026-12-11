@@ -52,7 +52,7 @@ export async function GET(req: NextRequest) {
 
   const key = crypto
     .createHash("sha1")
-    .update(`${relPath(abs)}|${stat.size}|${stat.mtimeMs}|preview-v1`)
+    .update(`${relPath(abs)}|${stat.size}|${stat.mtimeMs}|preview-v2`)
     .digest("hex");
   const cached = path.join(PREVIEW_ROOT, `${key}.jpg`);
 
