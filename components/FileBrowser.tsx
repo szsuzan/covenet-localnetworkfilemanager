@@ -1445,7 +1445,7 @@ export default function FileBrowser({
 
           <div
             className="toolbar-actions"
-            style={homeView ? { display: "none" } : undefined}
+            style={homeView || searchResults ? { display: "none" } : undefined}
           >
             {mode === "files" && clipboard && !inShared && user.canUpload ? (
               <>
@@ -1860,37 +1860,39 @@ export default function FileBrowser({
       </main>
       </div>
 
-      <nav className="mobile-nav" aria-label="Primary">
-        <button
-          className={mode === "files" && !inShared ? "active" : ""}
-          onClick={() => navigate("")}
-        >
-          <HomeIcon />
-          <span>Files</span>
-        </button>
-        <button
-          className={mode === "recent" ? "active" : ""}
-          onClick={() => switchMode("recent")}
-        >
-          <ClockIcon />
-          <span>Recent</span>
-        </button>
-        <button
-          className={mode === "favorites" ? "active" : ""}
-          onClick={() => switchMode("favorites")}
-        >
-          <StarIcon />
-          <span>Favorites</span>
-        </button>
-        <button className={inShared ? "active" : ""} onClick={() => navigate("shared")}>
-          <UsersIcon />
-          <span>Shared</span>
-        </button>
-        <a href="/trash">
-          <TrashIcon />
-          <span>Trash</span>
-        </a>
-      </nav>
+      {!viewer ? (
+        <nav className="mobile-nav" aria-label="Primary">
+          <button
+            className={mode === "files" && !inShared ? "active" : ""}
+            onClick={() => navigate("")}
+          >
+            <HomeIcon />
+            <span>Files</span>
+          </button>
+          <button
+            className={mode === "recent" ? "active" : ""}
+            onClick={() => switchMode("recent")}
+          >
+            <ClockIcon />
+            <span>Recent</span>
+          </button>
+          <button
+            className={mode === "favorites" ? "active" : ""}
+            onClick={() => switchMode("favorites")}
+          >
+            <StarIcon />
+            <span>Favorites</span>
+          </button>
+          <button className={inShared ? "active" : ""} onClick={() => navigate("shared")}>
+            <UsersIcon />
+            <span>Shared</span>
+          </button>
+          <a href="/trash">
+            <TrashIcon />
+            <span>Trash</span>
+          </a>
+        </nav>
+      ) : null}
 
       {tasks.length > 0 ? (
         <div className="uploads">
