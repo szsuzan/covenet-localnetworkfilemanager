@@ -475,6 +475,13 @@ button {
   border-color: var(--accent);
 }
 
+.search-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+
 .pill {
   display: inline-flex;
   align-items: center;
@@ -1154,6 +1161,15 @@ pre.text-preview {
   gap: 6px;
   max-height: 180px;
   overflow: auto;
+}
+
+.link-qr {
+  display: block;
+  width: 168px;
+  height: 168px;
+  margin: 2px auto 0;
+  border-radius: 10px;
+  background: #fff;
 }
 
 .link-row {
@@ -2845,6 +2861,22 @@ html[data-theme="light"] .viewer {
   color: #fff;
   font-size: 11px;
   padding-left: 2px;
+}
+
+.movie-progress {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  z-index: 2;
+  height: 4px;
+  background: rgba(255, 255, 255, 0.22);
+}
+
+.movie-progress > span {
+  display: block;
+  height: 100%;
+  background: var(--accent);
 }
 
 .movie-name {

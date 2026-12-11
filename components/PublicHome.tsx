@@ -27,6 +27,7 @@ type HomeData = {
   albums: Album[];
   files: Item[];
   folders: Item[];
+  continueWatching: Item[];
   counts: { videos: number; albums: number; files: number; folders: number };
   videoLabel: string;
   videoPath: string;
@@ -124,6 +125,7 @@ export default function PublicHome({
   }
 
   const { videos, albums, files, folders, counts } = data;
+  const continueWatching = data.continueWatching ?? [];
   const previews = [
     ...albums.flatMap((album) => album.covers.slice(0, 1)),
     ...videos.map((video) => video.path),
@@ -218,6 +220,53 @@ export default function PublicHome({
             </button>
           </div>
         </div>
+      ) : null}
+
+      {continueWatching.length > 0 ? (
+        <section className="home-section">
+          <div className="section-head">
+            <div>
+              <h2>Continue watching</h2>
+              <p>Pick up where you left off</p>
+            </div>
+          </div>
+          <div className="movie-row">
+            {continueWatching.map((video) => {
+              const pct =
+                video.duration && video.position
+                  ? Math.min(100, (video.position / video.duration) * 100)
+                  : 0;
+              return (
+                <button className="movie-card" key={video.path} onClick={() => onOpen(video)}>
+                  <div className="movie-thumb">
+                    <VideoIcon className="movie-fallback" width={26} height={26} />
+                    <img
+                      src={thumb(video.path, refreshToken)}
+                      alt=""
+                      loading="lazy"
+                      onError={(event) => {
+                        event.currentTarget.style.display = "none";
+                      }}
+                    />
+                    <span className="movie-play">▶</span>
+                    {pct > 0 ? (
+                      <span className="movie-progress" aria-hidden="true">
+                        <span style={{ width: `${pct}%` }} />
+                      </span>
+                    ) : null}
+                  </div>
+                  <div className="movie-name" title={video.name}>
+                    {video.name.replace(/\.[^.]+$/, "")}
+                  </div>
+                  <div className="movie-meta">
+                    {pct > 0 ? `${Math.round(pct)}% watched` : "Resume"} ·{" "}
+                    {parentLabel(video.path)}
+                  </div>
+                </button>
+              );
+            })}
+          </div>
+        </section>
       ) : null}
 
       {videos.length > 0 ? (

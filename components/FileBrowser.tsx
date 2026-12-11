@@ -221,10 +221,13 @@ export default function FileBrowser({
   const [error, setError] = useState("");
   const [view, setView] = useState<"grid" | "list">("grid");
   const [sort, setSort] = useState<"name" | "date" | "size">("name");
+  const [sortDir, setSortDir] = useState<"asc" | "desc">("asc");
   const [query, setQuery] = useState(initialQuery);
   const [searchResults, setSearchResults] = useState<Item[] | null>(null);
   const [searching, setSearching] = useState(false);
   const [searchTruncated, setSearchTruncated] = useState(false);
+  const [searchType, setSearchType] = useState("");
+  const [searchSince, setSearchSince] = useState(0);
   const [searchRefresh, setSearchRefresh] = useState(0);
   const [viewer, setViewer] = useState<Item | null>(null);
   const [shareTarget, setShareTarget] = useState<Item | null>(null);
@@ -362,7 +365,10 @@ export default function FileBrowser({
     const controller = new AbortController();
     const timer = setTimeout(async () => {
       try {
-        const res = await fetch(`/api/search?q=${encodeURIComponent(q)}`, {
+        const params = new URLSearchParams({ q });
+        if (searchType) params.set("type", searchType);
+        if (searchSince) params.set("since", String(searchSince));
+        const res = await fetch(`/api/search?${params.toString()}`, {
           signal: controller.signal,
         });
         const data = await res.json().catch(() => ({}));
@@ -389,7 +395,7 @@ export default function FileBrowser({
       clearTimeout(timer);
       controller.abort();
     };
-  }, [query, searchRefresh]);
+  }, [query, searchRefresh, searchType, searchSince]);
 
   useEffect(() => {
     if (!menuOpen) return;
@@ -424,9 +430,13 @@ export default function FileBrowser({
 
   const sorted = [...items].sort((a, b) => {
     if (a.isDir !== b.isDir) return a.isDir ? -1 : 1;
-    if (sort === "date") return b.mtime - a.mtime;
-    if (sort === "size") return b.size - a.size;
-    return a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: "base" });
+    const direction = sortDir === "asc" ? 1 : -1;
+    if (sort === "date") return (a.mtime - b.mtime) * direction;
+    if (sort === "size") return (a.size - b.size) * direction;
+    return (
+      a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: "base" }) *
+      direction
+    );
   });
 
   const displayed = searchResults ?? (mode === "files" ? sorted : special);
@@ -1208,6 +1218,10 @@ export default function FileBrowser({
             <TrashIcon />
             <span>Trash</span>
           </a>
+          <a className="side-link" href="/links">
+            <LinkIcon />
+            <span>Links</span>
+          </a>
           {user.role === "admin" ? (
             <a className="side-link" href="/admin">
               <UsersIcon />
@@ -1270,6 +1284,9 @@ export default function FileBrowser({
             <div className="dropdown">
               <a href="/trash" onClick={() => setMenuOpen(false)}>
                 <TrashIcon /> Trash
+              </a>
+              <a href="/links" onClick={() => setMenuOpen(false)}>
+                <LinkIcon /> Links
               </a>
               <a href="/security" onClick={() => setMenuOpen(false)}>
                 <KeyIcon /> Security
@@ -1404,13 +1421,25 @@ export default function FileBrowser({
             <select
               className="sort-select"
               value={sort}
-              onChange={(event) => setSort(event.target.value as "name" | "date" | "size")}
+              onChange={(event) => {
+                const next = event.target.value as "name" | "date" | "size";
+                setSort(next);
+                setSortDir(next === "name" ? "asc" : "desc");
+              }}
               aria-label="Sort by"
             >
               <option value="name">Name</option>
-              <option value="date">Newest</option>
-              <option value="size">Largest</option>
+              <option value="date">{sortDir === "asc" ? "Oldest" : "Newest"}</option>
+              <option value="size">{sortDir === "asc" ? "Smallest" : "Largest"}</option>
             </select>
+            <button
+              className="icon-btn"
+              title={sortDir === "asc" ? "Sort descending" : "Sort ascending"}
+              aria-label={sortDir === "asc" ? "Sort descending" : "Sort ascending"}
+              onClick={() => setSortDir((current) => (current === "asc" ? "desc" : "asc"))}
+            >
+              <span aria-hidden="true">{sortDir === "asc" ? "↑" : "↓"}</span>
+            </button>
             <div className="segmented">
               <button
                 className={`icon-btn ${view === "grid" ? "active" : ""}`}
@@ -1515,6 +1544,34 @@ export default function FileBrowser({
               {searching
                 ? "Searching…"
                 : `${searchResults.length} result(s) for “${query.trim()}”`}
+            </div>
+            <div className="search-filters">
+              <select
+                className="sort-select"
+                value={searchType}
+                onChange={(event) => setSearchType(event.target.value)}
+                aria-label="Filter by type"
+              >
+                <option value="">All types</option>
+                <option value="image">Photos</option>
+                <option value="video">Videos</option>
+                <option value="audio">Audio</option>
+                <option value="text">Text files</option>
+                <option value="pdf">PDFs</option>
+                <option value="archive">Archives</option>
+                <option value="folder">Folders</option>
+              </select>
+              <select
+                className="sort-select"
+                value={searchSince}
+                onChange={(event) => setSearchSince(Number(event.target.value))}
+                aria-label="Filter by date"
+              >
+                <option value={0}>Any time</option>
+                <option value={7}>Last 7 days</option>
+                <option value={30}>Last 30 days</option>
+                <option value={365}>Last year</option>
+              </select>
             </div>
             {searchTruncated ? (
               <div className="muted" style={{ marginBottom: 12, fontSize: 12 }}>

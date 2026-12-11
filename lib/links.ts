@@ -48,6 +48,18 @@ export function listLinks(user: LinkUser, virtualPath: string): LinkRow[] {
     .all(user.id, virtual, Date.now()) as LinkRow[];
 }
 
+/** Every active link owned by the user, newest first. */
+export function listAllLinks(user: LinkUser): LinkRow[] {
+  return db()
+    .prepare(
+      `SELECT id, path, expires_at AS expiresAt, created_at AS createdAt
+       FROM public_links
+       WHERE owner_id = ? AND expires_at > ?
+       ORDER BY created_at DESC`,
+    )
+    .all(user.id, Date.now()) as LinkRow[];
+}
+
 export function createLink(user: LinkUser, virtualPath: string, hours: number) {
   if (!(LINK_HOURS as readonly number[]).includes(hours)) {
     throw new Error("Invalid expiry");

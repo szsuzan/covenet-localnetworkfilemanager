@@ -9,6 +9,7 @@ import {
   FolderIcon,
   HomeIcon,
   KeyIcon,
+  LinkIcon,
   LockIcon,
   LogoutIcon,
   SearchIcon,
@@ -22,6 +23,7 @@ export type ShellSection =
   | "recent"
   | "favorites"
   | "trash"
+  | "links"
   | "admin"
   | "security";
 
@@ -114,6 +116,10 @@ export default function PageShell({
             <TrashIcon />
             <span>Trash</span>
           </a>
+          <a className={`side-link ${active === "links" ? "active" : ""}`} href="/links">
+            <LinkIcon />
+            <span>Links</span>
+          </a>
           {user.role === "admin" ? (
             <a className={`side-link ${active === "admin" ? "active" : ""}`} href="/admin">
               <UsersIcon />
@@ -169,6 +175,9 @@ export default function PageShell({
               <div className="dropdown">
                 <a href="/trash" onClick={() => setMenuOpen(false)}>
                   <TrashIcon /> Trash
+                </a>
+                <a href="/links" onClick={() => setMenuOpen(false)}>
+                  <LinkIcon /> Links
                 </a>
                 <a href="/security" onClick={() => setMenuOpen(false)}>
                   <KeyIcon /> Security
