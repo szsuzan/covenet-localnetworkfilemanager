@@ -5,7 +5,7 @@ import { NextResponse, type NextRequest } from "next/server";
 import { kindOf } from "@/lib/kinds";
 import { resolveLink } from "@/lib/links";
 import { relPath, THUMB_ROOT } from "@/lib/paths";
-import { createThumb } from "@/lib/thumbs";
+import { createThumb, findCover } from "@/lib/thumbs";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -32,20 +32,34 @@ export async function GET(
   } catch {
     return notFound();
   }
-  if (target.isDir) return notFound();
 
-  const kind = kindOf(target.name);
-  if (!["image", "video", "pdf"].includes(kind)) return notFound();
+  const targetStat = await fs.promises.stat(target.abs).catch(() => null);
+  if (!targetStat) return notFound();
 
-  const stat = await fs.promises.stat(target.abs).catch(() => null);
-  if (!stat?.isFile()) return notFound();
+  let sourceAbs: string;
+  let thumbKind: "image" | "video" | "pdf";
+  let keyInput: string;
 
-  // Same key as /api/thumb for a single file, so both routes share the cache.
-  const targetRel = relPath(target.abs);
-  const key = crypto
-    .createHash("sha1")
-    .update(`${targetRel}|${stat.size}|${stat.mtimeMs}|${targetRel}|${stat.size}|${stat.mtimeMs}|v4`)
-    .digest("hex");
+  if (target.isDir) {
+    const cover = await findCover(target.abs);
+    if (!cover) return notFound();
+    const coverStat = await fs.promises.stat(cover.abs).catch(() => null);
+    if (!coverStat?.isFile()) return notFound();
+    sourceAbs = cover.abs;
+    thumbKind = cover.kind as "image" | "video" | "pdf";
+    // Same key as /api/thumb for a folder cover.
+    keyInput = `${relPath(target.abs)}|${targetStat.size}|${targetStat.mtimeMs}|${relPath(cover.abs)}|${coverStat.size}|${coverStat.mtimeMs}|v4`;
+  } else {
+    const kind = kindOf(target.name);
+    if (!["image", "video", "pdf"].includes(kind) || !targetStat.isFile()) {
+      return notFound();
+    }
+    sourceAbs = target.abs;
+    thumbKind = kind as "image" | "video" | "pdf";
+    keyInput = `${relPath(target.abs)}|${targetStat.size}|${targetStat.mtimeMs}|${relPath(target.abs)}|${targetStat.size}|${targetStat.mtimeMs}|v4`;
+  }
+
+  const key = crypto.createHash("sha1").update(keyInput).digest("hex");
   const cached = path.join(THUMB_ROOT, `${key}.jpg`);
 
   if (!fs.existsSync(cached)) {
@@ -54,7 +68,7 @@ export async function GET(
       job = (async () => {
         const temp = `${cached}.${process.pid}.${Math.random().toString(36).slice(2, 8)}.tmp.jpg`;
         try {
-          await createThumb(kind as "image" | "video" | "pdf", target.abs, temp);
+          await createThumb(thumbKind, sourceAbs, temp);
           fs.renameSync(temp, cached);
         } catch (error) {
           fs.rmSync(temp, { force: true });

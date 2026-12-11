@@ -3,45 +3,13 @@ import fs from "node:fs";
 import path from "node:path";
 import { NextResponse, type NextRequest } from "next/server";
 import { apiUser, fail } from "@/lib/api";
-import { kindOf, type Kind } from "@/lib/kinds";
-import { isHidden, relPath, resolveUserPath, THUMB_ROOT } from "@/lib/paths";
+import { kindOf } from "@/lib/kinds";
+import { relPath, resolveUserPath, THUMB_ROOT } from "@/lib/paths";
 import { trashThumbSource } from "@/lib/trash";
-import { createThumb } from "@/lib/thumbs";
+import { createThumb, findCover } from "@/lib/thumbs";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
-
-/** Find a representative image/video/PDF inside a folder (or nested folder). */
-async function findCover(
-  dir: string,
-  depth = 0,
-): Promise<{ abs: string; kind: Kind } | null> {
-  if (depth > 2) return null;
-  let entries: fs.Dirent[];
-  try {
-    entries = await fs.promises.readdir(dir, { withFileTypes: true });
-  } catch {
-    return null;
-  }
-  entries.sort((a, b) => a.name.localeCompare(b.name));
-  let scanned = 0;
-  for (const entry of entries) {
-    if (scanned++ > 200) break;
-    if (isHidden(entry.name) || entry.isSymbolicLink()) continue;
-    const full = path.join(dir, entry.name);
-    if (entry.isDirectory()) {
-      const nested = await findCover(full, depth + 1);
-      if (nested) return nested;
-      continue;
-    }
-    if (!entry.isFile()) continue;
-    const kind = kindOf(entry.name);
-    if (kind === "image" || kind === "video" || kind === "pdf") {
-      return { abs: full, kind };
-    }
-  }
-  return null;
-}
 
 const inflight = new Map<string, Promise<void>>();
 

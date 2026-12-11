@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { KindIcon } from "./icons";
 
 export default function PublicThumb({
@@ -11,10 +11,19 @@ export default function PublicThumb({
   kind: string;
 }) {
   const [failed, setFailed] = useState(false);
+  const ref = useRef<HTMLImageElement>(null);
+
+  useEffect(() => {
+    // A 404 can arrive before hydration, so onError never fires.
+    const img = ref.current;
+    if (img && img.complete && img.naturalWidth === 0) setFailed(true);
+  }, [src]);
+
   if (!src || failed) return <KindIcon kind={kind} size={18} />;
   return (
     <img
-      className="link-entry-thumb"
+      ref={ref}
+      className="link-thumb"
       src={src}
       alt=""
       loading="lazy"
