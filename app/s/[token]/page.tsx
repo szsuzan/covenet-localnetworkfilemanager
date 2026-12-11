@@ -5,9 +5,8 @@ import type { Metadata } from "next";
 import { headers } from "next/headers";
 import { formatBytes, formatDate } from "@/components/format";
 import { KindIcon } from "@/components/icons";
-import PublicCopy from "@/components/PublicCopy";
+import InAppGate from "@/components/InAppGate";
 import PublicThumb from "@/components/PublicThumb";
-import OpenInBrowser from "@/components/OpenInBrowser";
 import { extension, isInlineSafe, kindOf } from "@/lib/kinds";
 import { resolveLink, type LinkTarget } from "@/lib/links";
 import { sidecarSubs } from "@/lib/subs";
@@ -151,22 +150,6 @@ function Preview({ token, target }: { token: string; target: LinkTarget }) {
   return null;
 }
 
-function InAppNotice() {
-  return (
-    <div className="link-inapp">
-      <strong>Opened in an in-app browser</strong>
-      <span>
-        Messenger and other apps often block downloads. Open the link in your
-        default browser, or copy it into Safari or Chrome.
-      </span>
-      <div className="link-inapp-actions">
-        <OpenInBrowser />
-        <PublicCopy />
-      </div>
-    </div>
-  );
-}
-
 export default async function SharedFilePage({
   params,
   searchParams,
@@ -197,7 +180,9 @@ export default async function SharedFilePage({
 
   const ua = (await headers()).get("user-agent") || "";
   const inApp =
-    /FBAN|FBAV|FB_IAB|Messenger|Instagram|WhatsApp|Line\/|MicroMessenger|Snapchat/i.test(ua);
+    /FBAN|FBAV|FB_IAB|Messenger|Instagram|WhatsApp|Line\/|MicroMessenger|Snapchat|TikTok|musical_ly|Twitter|LinkedInApp|Pinterest|Reddit|GSA\//i.test(
+      ua,
+    );
 
   if (target.isDir) {
     const { entries, truncated } = await listFolder(target);
@@ -206,7 +191,7 @@ export default async function SharedFilePage({
       <main className="link-page">
         <div className="link-card wide">
           <Brand />
-          {inApp ? <InAppNotice /> : null}
+          {inApp ? <InAppGate /> : null}
           {target.parts.length > 0 ? <Crumbs token={token} target={target} /> : null}
           <div className="link-folder-head">
             <h1>{target.name}</h1>
@@ -289,7 +274,7 @@ export default async function SharedFilePage({
     <main className="link-page">
       <div className={`link-card ${canPreview ? "wide" : ""}`}>
         <Brand />
-        {inApp ? <InAppNotice /> : null}
+        {inApp ? <InAppGate /> : null}
         {target.parts.length > 0 ? <Crumbs token={token} target={target} /> : null}
         <h1>{target.name}</h1>
         <p className="muted">
