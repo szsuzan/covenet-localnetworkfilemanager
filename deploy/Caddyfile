@@ -29,6 +29,8 @@ https://:3000 {
 
 		reverse_proxy 127.0.0.1:3100 {
 			header_up X-Forwarded-For {remote_host}
+			# Only the Cloudflare tunnel sets this, and it bypasses Caddy.
+			header_up -Cf-Connecting-Ip
 			flush_interval -1
 		}
 	}

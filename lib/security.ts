@@ -40,6 +40,9 @@ const TRUST_PROXY = process.env.TRUST_PROXY === "1";
 export function clientIp(req: { headers: Headers }) {
   // Direct HTTP exposure: X-Forwarded-For is spoofable, so do not trust it.
   if (!TRUST_PROXY) return "local";
+  // Set by Cloudflare at the edge; Caddy strips client-supplied copies.
+  const cf = req.headers.get("cf-connecting-ip");
+  if (cf) return cf.trim().slice(0, 64);
   const forwarded = req.headers.get("x-forwarded-for");
   if (forwarded) return forwarded.split(",")[0].trim();
   return req.headers.get("x-real-ip") || "local";
