@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import type { SessionUser } from "./types";
 import ThemeToggle from "./ThemeToggle";
+import Avatar from "./Avatar";
 import {
   ClockIcon,
   FolderIcon,
@@ -15,6 +16,7 @@ import {
   SearchIcon,
   StarIcon,
   TrashIcon,
+  UserIcon,
   UsersIcon,
 } from "./icons";
 
@@ -24,6 +26,7 @@ export type ShellSection =
   | "favorites"
   | "trash"
   | "links"
+  | "profile"
   | "admin"
   | "security";
 
@@ -120,6 +123,10 @@ export default function PageShell({
             <LinkIcon />
             <span>Links</span>
           </a>
+          <a className={`side-link ${active === "profile" ? "active" : ""}`} href="/profile">
+            <UserIcon />
+            <span>Profile</span>
+          </a>
           {user.role === "admin" ? (
             <a className={`side-link ${active === "admin" ? "active" : ""}`} href="/admin">
               <UsersIcon />
@@ -137,9 +144,9 @@ export default function PageShell({
 
         <div className="sidebar-foot">
           <div className="side-user">
-            <span className="avatar">{user.username.slice(0, 1)}</span>
+            <Avatar user={user} />
             <div className="side-user-meta">
-              <strong>{user.username}</strong>
+              <strong>{user.displayName || user.username}</strong>
               <span>{user.role === "admin" ? "Administrator" : "Member"}</span>
             </div>
             <button className="icon-btn" onClick={() => void signOut()} title="Sign out">
@@ -168,11 +175,14 @@ export default function PageShell({
           <ThemeToggle />
           <div className="user-menu" ref={menuRef}>
             <button className="user-chip" onClick={() => setMenuOpen((value) => !value)}>
-              <span className="avatar">{user.username.slice(0, 1)}</span>
-              <span>{user.username}</span>
+              <Avatar user={user} />
+              <span>{user.displayName || user.username}</span>
             </button>
             {menuOpen ? (
               <div className="dropdown">
+                <a href="/profile" onClick={() => setMenuOpen(false)}>
+                  <UserIcon /> Profile
+                </a>
                 <a href="/trash" onClick={() => setMenuOpen(false)}>
                   <TrashIcon /> Trash
                 </a>

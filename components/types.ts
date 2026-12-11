@@ -17,4 +17,7 @@ export type SessionUser = {
   canUpload: boolean;
   mustChangePassword: boolean;
   totpEnabled: boolean;
+  displayName: string | null;
+  bio: string | null;
+  avatarVersion: number;
 };

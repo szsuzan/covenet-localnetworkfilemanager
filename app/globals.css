@@ -1507,7 +1507,8 @@ pre.text-preview {
 }
 
 .field input,
-.field select {
+.field select,
+.field textarea {
   height: 42px;
   padding: 0 12px;
   border: 1px solid var(--border);
@@ -1517,8 +1518,18 @@ pre.text-preview {
   transition: border-color 0.15s, box-shadow 0.15s;
 }
 
+.field textarea {
+  height: auto;
+  min-height: 84px;
+  padding: 10px 12px;
+  resize: vertical;
+  color: var(--text);
+  font: inherit;
+}
+
 .field input:focus,
-.field select:focus {
+.field select:focus,
+.field textarea:focus {
   border-color: var(--accent);
   box-shadow: 0 0 0 3px var(--accent-soft);
 }
@@ -1830,6 +1841,43 @@ pre.text-preview {
   font-size: 12px;
   font-weight: 700;
   text-transform: uppercase;
+}
+
+.avatar-img {
+  object-fit: cover;
+  background: var(--panel-2);
+  text-transform: none;
+}
+
+.profile-card {
+  max-width: 560px;
+  padding: 20px;
+}
+
+.profile-form {
+  display: grid;
+  gap: 16px;
+}
+
+.profile-avatar {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+
+.profile-avatar .avatar {
+  width: 76px;
+  height: 76px;
+  flex-basis: 76px;
+  border-radius: 20px;
+  font-size: 28px;
+}
+
+.profile-avatar-actions {
+  display: grid;
+  gap: 6px;
+  justify-items: start;
 }
 
 .dropdown {
