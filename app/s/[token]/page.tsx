@@ -42,10 +42,10 @@ function thumbHref(token: string, parts: string[], mtime: number) {
 
 function Brand() {
   return (
-    <a className="brand link-brand" href="/">
+    <div className="brand link-brand">
       <img className="brand-logo" src="/covenet-icon.png" alt="" />
       <span>CoveNet</span>
-    </a>
+    </div>
   );
 }
 
@@ -184,9 +184,10 @@ export default async function SharedFilePage({
       <main className="link-page">
         <div className="link-card">
           <Brand />
-          <h1>Link expired</h1>
+          <h1>This link is no longer available</h1>
           <p className="muted">
-            This link is no longer valid. Ask the sender for a new one.
+            It may have expired, or the file may have been removed. Ask the sender
+            for a new link.
           </p>
         </div>
       </main>

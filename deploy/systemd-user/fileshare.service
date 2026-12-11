@@ -5,10 +5,11 @@ Wants=network-online.target
 
 [Service]
 Type=simple
-WorkingDirectory=%h/cove
+WorkingDirectory=%h/Development/InternalWebSharing
 Environment=NODE_ENV=production
+PrivateTmp=yes
 Environment=PATH=%h/.local/share/mise/shims:/usr/local/bin:/usr/bin:/bin
-ExecStart=/usr/bin/env node %h/cove/node_modules/next/dist/bin/next start -H 127.0.0.1 -p 3100
+ExecStart=/usr/bin/env node %h/Development/InternalWebSharing/node_modules/next/dist/bin/next start -H 127.0.0.1 -p 3100
 Restart=always
 RestartSec=2
 

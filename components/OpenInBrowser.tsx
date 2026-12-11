@@ -14,8 +14,9 @@ export default function OpenInBrowser() {
     if (/Android/i.test(navigator.userAgent)) {
       // Android intent: let the system pick the default browser.
       try {
-        const withoutScheme = url.replace(/^https?:\/\//, "");
-        window.location.href = `intent://${withoutScheme}#Intent;scheme=https;action=android.intent.action.VIEW;end`;
+        const scheme = window.location.protocol.replace(":", "") || "https";
+        const withoutScheme = url.replace(/^[a-z]+:\/\//i, "");
+        window.location.href = `intent://${withoutScheme}#Intent;scheme=${scheme};action=android.intent.action.VIEW;end`;
         return;
       } catch {
         /* fall through to the copy hint */

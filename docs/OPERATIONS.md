@@ -27,6 +27,14 @@ Only Caddy listens on the network. Next is loopback-only. Caddy's built-in
 `http_redirect` wrapper turns plain HTTP on port 3000 into a `308` to the same
 URL over HTTPS; there is no separate HTTP port and no mux process.
 
+Caddy only proxies the app for loopback, private LAN, Tailscale and the current
+LAN IPv6 prefix. Direct public IPv6/IPv4 clients receive `404`. Set the current
+LAN IPv6 prefix in the `cove-caddy` unit (`Environment=LAN_IPV6_PREFIX=.../64`)
+after a network change; the repository default only trusts ULA/link-local.
+If you use a Cloudflare Tunnel for public link sharing, target Next directly but
+restrict ingress to `/s/*`, `/_next/*` and `covenet-icon.png`/`icon.png`/`favicon.ico`;
+never expose `/login`, `/api`, `/admin` or `/files` through it.
+
 <p align="center">
   <img src="assets/trust-boundaries.svg" alt="CoveNet trust boundaries" width="100%">
 </p>
@@ -59,7 +67,7 @@ ADMIN_USERNAME=admin
 ADMIN_PASSWORD=change-this-before-first-start
 COOKIE_SECURE=1
 TRUST_PROXY=1
-PUBLIC_LINK_ORIGIN=https://sz.tailfa92e2.ts.net:3000
+PUBLIC_LINK_ORIGIN=https://cove.example.com
 ```
 
 `PUBLIC_LINK_ORIGIN` is the stable host used in every temporary link. Use a name
@@ -217,6 +225,10 @@ device. Port 3000 is the only inbound port; no public funnel is needed.
 
 ### Firewall
 
+Check `grep '^ENABLED' /etc/ufw/ufw.conf`. If it says `ENABLED=no`, the host is
+relying only on Caddy's private-IP filter. Enable UFW as below for defence in
+depth.
+
 Inspect the rules first. Remove any broad `22`, `3000`, `443` or `8443` rules
 by number, then apply the scoped rules:
 
@@ -286,6 +298,13 @@ The destination is configured in
 Environment=BACKUP_DEST=/srv/cove/backups
 ```
 
+The installed host currently uses `BACKUP_DEST=/home/sz/Backups/Cove`. Keep
+snapshot directories `700`; the backup contains private files.
+
+Retention sorts snapshots by the timestamp in the directory name, because
+`rsync -a` preserves the source root's mtime. The script also verifies the new
+snapshot and that `files/latest` resolves before reporting success.
+
 The current destination is the **same disk**. Point it at an external/NAS mount
 and use an encrypted repository (restic/borg) for real protection. Backups
 contain private files.
@@ -296,6 +315,8 @@ Check backups:
 systemctl --user list-timers fileshare-backup.timer
 journalctl --user -u fileshare-backup -n 50 --no-pager
 ls -la /srv/cove/backups
+test -d /srv/cove/backups/files/latest && echo latest-ok
+find /srv/cove/backups -type d -exec chmod 700 {} +
 ```
 
 ### Restore outline

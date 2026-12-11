@@ -100,6 +100,7 @@ type Task = {
   status: "uploading" | "paused" | "done" | "error";
   error?: string;
   autoResume?: boolean;
+  autoRetries?: number;
 };
 
 type DialogState = { mode: "mkdir" } | { mode: "rename"; item: Item } | null;
@@ -116,8 +117,8 @@ function fnv(seed: number, input: string) {
 }
 
 /** Deterministic id, so re-selecting the same file after a reload resumes from the server part. */
-function uploadIdFor(dir: string, file: File) {
-  const source = `${dir}|${file.name}|${file.size}|${file.lastModified}`;
+function uploadIdFor(dir: string, file: File, userId: number) {
+  const source = `${userId}|${dir}|${file.name}|${file.size}|${file.lastModified}`;
   return [0x811c9dc5, 0x01000193, 0x9e3779b9, 0x85ebca6b]
     .map((seed) => fnv(seed, source))
     .join("");
@@ -223,6 +224,8 @@ export default function FileBrowser({
   const [query, setQuery] = useState(initialQuery);
   const [searchResults, setSearchResults] = useState<Item[] | null>(null);
   const [searching, setSearching] = useState(false);
+  const [searchTruncated, setSearchTruncated] = useState(false);
+  const [searchRefresh, setSearchRefresh] = useState(0);
   const [viewer, setViewer] = useState<Item | null>(null);
   const [shareTarget, setShareTarget] = useState<Item | null>(null);
   const [linkTarget, setLinkTarget] = useState<Item | null>(null);
@@ -232,6 +235,7 @@ export default function FileBrowser({
     op: "move" | "copy";
   } | null>(null);
   const [selected, setSelected] = useState<Set<string>>(new Set());
+  const [clipboardBusy, setClipboardBusy] = useState(false);
   const [favoritePaths, setFavoritePaths] = useState<Set<string>>(new Set());
   const [dialog, setDialog] = useState<DialogState>(null);
   const [dialogError, setDialogError] = useState("");
@@ -257,29 +261,36 @@ export default function FileBrowser({
   const menuRef = useRef<HTMLDivElement>(null);
   const dragDepth = useRef(0);
   const abortRefs = useRef(new Map<string, AbortController>());
+  const skipUploads = useRef(new Set<string>());
   const pathRef = useRef(path);
   pathRef.current = path;
+  const loadSeq = useRef(0);
   const tasksRef = useRef<Task[]>([]);
   tasksRef.current = tasks;
   const wakeLock = useRef<WakeLockSentinel | null>(null);
   const resumeUpload = useRef<(task: Task) => Promise<void>>(async () => {});
 
   async function load(target: string, quiet = false) {
+    const seq = ++loadSeq.current;
     if (!quiet) setLoading(true);
     setError("");
     try {
       const res = await fetch(`/api/files?path=${encodeURIComponent(target)}`);
       const data = await res.json().catch(() => ({}));
+      if (seq !== loadSeq.current) return;
       if (!res.ok) {
         setError(data.error || "Could not open this folder");
+        if (!quiet) setItems([]);
         return;
       }
       setItems(data.items || []);
       setSelected(new Set());
     } catch {
+      if (seq !== loadSeq.current) return;
       setError("Could not reach the server");
+      if (!quiet) setItems([]);
     } finally {
-      setLoading(false);
+      if (seq === loadSeq.current) setLoading(false);
     }
   }
 
@@ -296,6 +307,7 @@ export default function FileBrowser({
   async function refreshCurrent() {
     if (mode === "files") {
       await load(pathRef.current, true);
+      if (searchResults) setSearchRefresh((value) => value + 1);
       if (pathRef.current === "") setHomeRefresh((value) => value + 1);
     } else {
       setRefreshKey((value) => value + 1);
@@ -339,25 +351,45 @@ export default function FileBrowser({
 
   useEffect(() => {
     const q = query.trim();
+    setSelected(new Set());
     if (q.length < 2) {
       setSearchResults(null);
+      setSearchTruncated(false);
       setSearching(false);
       return;
     }
     setSearching(true);
+    const controller = new AbortController();
     const timer = setTimeout(async () => {
       try {
-        const res = await fetch(`/api/search?q=${encodeURIComponent(q)}`);
+        const res = await fetch(`/api/search?q=${encodeURIComponent(q)}`, {
+          signal: controller.signal,
+        });
         const data = await res.json().catch(() => ({}));
+        if (controller.signal.aborted) return;
+        if (!res.ok) {
+          setSearchResults([]);
+          setSearchTruncated(false);
+          setError(data.error || "Search failed");
+          return;
+        }
         setSearchResults(data.items || []);
+        setSearchTruncated(Boolean(data.truncated));
       } catch {
-        setSearchResults([]);
+        if (!controller.signal.aborted) {
+          setSearchResults([]);
+          setSearchTruncated(false);
+          setError("Could not reach the server");
+        }
       } finally {
-        setSearching(false);
+        if (!controller.signal.aborted) setSearching(false);
       }
     }, 300);
-    return () => clearTimeout(timer);
-  }, [query]);
+    return () => {
+      clearTimeout(timer);
+      controller.abort();
+    };
+  }, [query, searchRefresh]);
 
   useEffect(() => {
     if (!menuOpen) return;
@@ -399,6 +431,14 @@ export default function FileBrowser({
 
   const displayed = searchResults ?? (mode === "files" ? sorted : special);
   const visible = displayed.slice(0, visibleCount);
+
+  useEffect(() => {
+    setSelected((current) => {
+      const paths = new Set(displayed.map((item) => item.path));
+      const next = new Set([...current].filter((itemPath) => paths.has(itemPath)));
+      return next.size === current.size ? current : next;
+    });
+  }, [displayed]);
   const crumbParts = path ? path.split("/") : [];
   const atRoot = path === "";
   const homeView = mode === "files" && atRoot && !searchResults;
@@ -429,6 +469,7 @@ export default function FileBrowser({
     setSelected(new Set());
     setVisibleCount(PAGE_SIZE);
     updateUrl("files", target);
+    window.scrollTo({ top: 0 });
   }
 
   function switchMode(next: Mode) {
@@ -439,6 +480,7 @@ export default function FileBrowser({
     setSelected(new Set());
     setVisibleCount(PAGE_SIZE);
     updateUrl(next, pathRef.current);
+    window.scrollTo({ top: 0 });
   }
 
   function openItem(item: Item) {
@@ -477,6 +519,7 @@ export default function FileBrowser({
   }
 
   async function uploadOne(task: Task) {
+    if (skipUploads.current.has(task.id)) return;
     const controller = new AbortController();
     abortRefs.current.set(task.id, controller);
     patchTask(task.id, { status: "uploading", error: undefined, autoResume: false });
@@ -553,6 +596,7 @@ export default function FileBrowser({
       patchTask(task.id, { status: "done", loaded: task.size });
       await refreshCurrent();
     } catch (uploadError) {
+      if (abortRefs.current.get(task.id) !== controller) return;
       if (controller.signal.aborted) {
         patchTask(task.id, { status: "paused", autoResume: false });
       } else {
@@ -564,41 +608,76 @@ export default function FileBrowser({
           !navigator.onLine ||
           uploadError instanceof TypeError ||
           /network|fetch|load failed|connection/i.test(message);
+        const current = tasksRef.current.find((entry) => entry.id === task.id);
+        const retries = (current?.autoRetries ?? 0) + 1;
         patchTask(task.id, {
           status: transient ? "paused" : "error",
           autoResume: transient,
+          autoRetries: retries,
           error: message,
         });
+        if (transient && retries <= 20) {
+          window.setTimeout(() => {
+            const latest = tasksRef.current.find((entry) => entry.id === task.id);
+            if (
+              latest?.status === "paused" &&
+              latest.autoResume &&
+              navigator.onLine &&
+              document.visibilityState === "visible" &&
+              !abortRefs.current.has(task.id)
+            ) {
+              void resumeUpload.current(latest);
+            }
+          }, 15_000);
+        }
       }
     } finally {
-      abortRefs.current.delete(task.id);
+      if (abortRefs.current.get(task.id) === controller) {
+        abortRefs.current.delete(task.id);
+      }
     }
   }
 
   function startUploads(entries: Dropped[]) {
     if (inShared || !user.canUpload || entries.length === 0) return;
-    const created: Task[] = entries.map(({ file, dir }) => ({
-      id: uploadIdFor(dir, file),
-      file,
-      name: file.name,
-      size: file.size,
-      loaded: 0,
-      dir,
-      status: "uploading",
-    }));
+    const existing = new Set(tasksRef.current.map((task) => task.id));
+    const created: Task[] = [];
+    for (const { file, dir } of entries) {
+      const id = uploadIdFor(dir, file, user.id);
+      if (existing.has(id)) continue;
+      existing.add(id);
+      created.push({
+        id,
+        file,
+        name: file.name,
+        size: file.size,
+        loaded: 0,
+        dir,
+        status: "uploading",
+      });
+    }
+    if (created.length === 0) {
+      toast("Those files are already in the uploads list");
+      return;
+    }
     setTasks((current) => [...current, ...created]);
     void (async () => {
-      for (const task of created) await uploadOne(task);
+      for (const task of created) {
+        if (skipUploads.current.has(task.id)) continue;
+        await uploadOne(task);
+      }
       await refreshCurrent();
     })();
   }
 
   function pauseTask(task: Task) {
+    skipUploads.current.add(task.id);
     abortRefs.current.get(task.id)?.abort();
     patchTask(task.id, { status: "paused", autoResume: false });
   }
 
   async function cancelTask(task: Task) {
+    skipUploads.current.add(task.id);
     abortRefs.current.get(task.id)?.abort();
     setTasks((current) => current.filter((entry) => entry.id !== task.id));
     await fetch("/api/upload", {
@@ -608,7 +687,15 @@ export default function FileBrowser({
     }).catch(() => {});
   }
 
-  resumeUpload.current = uploadOne;
+  function resumeTask(task: Task) {
+    skipUploads.current.delete(task.id);
+    void uploadOne(task);
+  }
+
+  resumeUpload.current = async (task) => {
+    skipUploads.current.delete(task.id);
+    await uploadOne(task);
+  };
 
   useEffect(() => {
     function resume() {
@@ -747,42 +834,43 @@ export default function FileBrowser({
       const target = event.target as HTMLElement | null;
       const tag = target?.tagName;
       const typing = tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT";
-      if (event.key === "/" && !typing && !viewer && !dialog && !confirm) {
+      const overlayOpen = Boolean(dialog || confirm || linkTarget || shareTarget);
+      if (event.key === "/" && !typing && !viewer && !overlayOpen) {
         event.preventDefault();
         searchInput.current?.focus();
       }
-      if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "a" && !typing && !viewer) {
+      if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "a" && !typing && !viewer && !overlayOpen) {
         event.preventDefault();
         setSelected(new Set(displayed.map((item) => item.path)));
       }
-      if ((event.ctrlKey || event.metaKey) && !typing && !viewer) {
+      if ((event.ctrlKey || event.metaKey) && !typing && !viewer && !overlayOpen) {
         const key = event.key.toLowerCase();
-        if (key === "x" && !inShared && selected.size > 0) {
+        if (key === "x" && !inShared && user.canUpload && selected.size > 0) {
           event.preventDefault();
           cutSelected();
-        } else if (key === "c" && selected.size > 0) {
+        } else if (key === "c" && !inShared && user.canUpload && selected.size > 0) {
           event.preventDefault();
           copySelected();
-        } else if (key === "v" && !inShared && clipboard) {
+        } else if (key === "v" && !inShared && user.canUpload && clipboard) {
           event.preventDefault();
           void paste();
         }
       }
-      if (event.key === "Delete" && !typing && !viewer && !inShared && selected.size > 0) {
+      if (event.key === "Delete" && !typing && !viewer && !overlayOpen && !inShared && user.canUpload && selected.size > 0) {
         event.preventDefault();
         void bulkDelete();
       }
-      if (event.key === "Escape" && !viewer && !dialog && !confirm && selected.size > 0) {
+      if (event.key === "Escape" && !viewer && !overlayOpen && selected.size > 0) {
         setSelected(new Set());
       }
     }
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [displayed, viewer, dialog, confirm, selected, inShared, clipboard]);
+  }, [displayed, viewer, dialog, confirm, selected, inShared, clipboard, user.canUpload, linkTarget, shareTarget]);
 
   async function bulkDelete() {
-    if (inShared || selected.size === 0) return;
+    if (inShared || !user.canUpload || selected.size === 0) return;
     const paths = Array.from(selected);
     setConfirm({
       title: "Move to trash",
@@ -808,6 +896,7 @@ export default function FileBrowser({
   }
 
   function cutSelected() {
+    if (inShared || !user.canUpload) return;
     const items = displayed.filter((item) => selected.has(item.path));
     if (items.length === 0) return;
     setClipboard({ items, op: "move" });
@@ -815,6 +904,7 @@ export default function FileBrowser({
   }
 
   function copySelected() {
+    if (inShared || !user.canUpload) return;
     const items = displayed.filter((item) => selected.has(item.path));
     if (items.length === 0) return;
     setClipboard({ items, op: "copy" });
@@ -822,7 +912,16 @@ export default function FileBrowser({
   }
 
   async function paste() {
-    if (inShared || !clipboard || clipboard.items.length === 0 || !path) return;
+    if (
+      clipboardBusy ||
+      inShared ||
+      !user.canUpload ||
+      !clipboard ||
+      clipboard.items.length === 0 ||
+      !path
+    ) {
+      return;
+    }
     const { items, op } = clipboard;
     // Moving an item into the folder it already lives in would only rename it.
     const targets =
@@ -838,13 +937,18 @@ export default function FileBrowser({
     }
     let firstError = "";
     let done = 0;
-    for (const item of targets) {
-      try {
-        await mutate({ action: op, path: item.path, destDir: path });
-        done += 1;
-      } catch (pasteError) {
-        firstError ||= pasteError instanceof Error ? pasteError.message : "Could not paste";
+    setClipboardBusy(true);
+    try {
+      for (const item of targets) {
+        try {
+          await mutate({ action: op, path: item.path, destDir: path });
+          done += 1;
+        } catch (pasteError) {
+          firstError ||= pasteError instanceof Error ? pasteError.message : "Could not paste";
+        }
       }
+    } finally {
+      setClipboardBusy(false);
     }
     // A copy can be pasted again; a move is finished once its items arrive.
     if (op === "move") setClipboard(null);
@@ -862,7 +966,7 @@ export default function FileBrowser({
   }
 
   async function moveInto(draggedPath: string, folderPath: string) {
-    if (!draggedPath || draggedPath === folderPath) return;
+    if (!user.canUpload || !draggedPath || draggedPath === folderPath) return;
     if (folderPath === "shared" || folderPath.startsWith("shared/")) {
       setError("Shared folders are read-only");
       return;
@@ -930,11 +1034,17 @@ export default function FileBrowser({
     setDragOverPath("");
     if (event.dataTransfer.types.includes("application/x-vault-item")) return;
     if (inShared || !user.canUpload) return;
-    const entries = await collectDropped(event.dataTransfer, atRoot ? "public" : path);
-    startUploads(entries);
+    try {
+      const entries = await collectDropped(event.dataTransfer, atRoot ? "public" : path);
+      startUploads(entries);
+    } catch {
+      setError("Could not read the dropped files");
+    }
   }
 
   function ItemActions({ item }: { item: Item }) {
+    const itemShared = item.path === "shared" || item.path.startsWith("shared/");
+    const itemPrivate = item.path === "private" || item.path.startsWith("private/");
     return (
       <>
         {!item.isDir ? (
@@ -968,7 +1078,7 @@ export default function FileBrowser({
             <DownloadIcon />
           </a>
         )}
-        {!inShared ? (
+        {!itemShared ? (
           <button
             className="icon-btn"
             title="Temporary link"
@@ -980,7 +1090,7 @@ export default function FileBrowser({
             <LinkIcon />
           </button>
         ) : null}
-        {inPrivate && item.isDir ? (
+        {itemPrivate && item.isDir ? (
           <button
             className="icon-btn"
             title="Share folder"
@@ -992,17 +1102,19 @@ export default function FileBrowser({
             <UsersIcon />
           </button>
         ) : null}
-        <button
-          className="icon-btn"
-          title="Copy"
-          onClick={(event) => {
-            event.stopPropagation();
-            setClipboard({ items: [item], op: "copy" });
-          }}
-        >
-          <CopyIcon />
-        </button>
-        {!inShared ? (
+        {!itemShared && user.canUpload ? (
+          <button
+            className="icon-btn"
+            title="Copy"
+            onClick={(event) => {
+              event.stopPropagation();
+              setClipboard({ items: [item], op: "copy" });
+            }}
+          >
+            <CopyIcon />
+          </button>
+        ) : null}
+        {!itemShared && user.canUpload ? (
           <>
             <button
               className="icon-btn"
@@ -1225,12 +1337,12 @@ export default function FileBrowser({
             className="toolbar-actions"
             style={homeView ? { display: "none" } : undefined}
           >
-            {mode === "files" && clipboard && !inShared ? (
+            {mode === "files" && clipboard && !inShared && user.canUpload ? (
               <>
                 <button
                   className={`btn small ${clipboard.op === "move" ? "" : "primary"}`}
                   onClick={() => void paste()}
-                  disabled={atRoot}
+                  disabled={atRoot || clipboardBusy}
                   title={atRoot ? "Open a folder to paste into" : "Paste (Ctrl+V)"}
                 >
                   {clipboard.op === "move" ? <ScissorsIcon /> : <CopyIcon />}
@@ -1249,7 +1361,7 @@ export default function FileBrowser({
                 </button>
               </>
             ) : null}
-            {mode === "files" && !inShared ? (
+            {mode === "files" && !inShared && user.canUpload ? (
               <>
                 <button
                   className="btn small"
@@ -1365,11 +1477,6 @@ export default function FileBrowser({
         />
 
         {error ? <div className="banner">{error}</div> : null}
-        {!homeView && atRoot && mode === "files" && !searchResults ? (
-          <div className="muted" style={{ marginBottom: 12, fontSize: 13 }}>
-            Public is visible to everyone. Private is visible only to you.
-          </div>
-        ) : null}
 
         {selected.size > 0 ? (
           <div className="selection-bar">
@@ -1377,10 +1484,12 @@ export default function FileBrowser({
             <button className="btn small" onClick={downloadSelected}>
               <DownloadIcon /> Download ZIP
             </button>
-            <button className="btn small" onClick={copySelected} title="Copy (Ctrl+C)">
-              <CopyIcon /> Copy
-            </button>
-            {!inShared ? (
+            {!inShared && user.canUpload ? (
+              <button className="btn small" onClick={copySelected} title="Copy (Ctrl+C)">
+                <CopyIcon /> Copy
+              </button>
+            ) : null}
+            {!inShared && user.canUpload ? (
               <>
                 <button className="btn small" onClick={cutSelected} title="Move (Ctrl+X)">
                   <ScissorsIcon /> Move
@@ -1401,9 +1510,18 @@ export default function FileBrowser({
         ) : null}
 
         {searchResults ? (
-          <div className="muted" style={{ marginBottom: 12, fontSize: 13 }}>
-            {searching ? "Searching…" : `${searchResults.length} result(s) for “${query.trim()}”`}
-          </div>
+          <>
+            <div className="muted" style={{ marginBottom: 8, fontSize: 13 }}>
+              {searching
+                ? "Searching…"
+                : `${searchResults.length} result(s) for “${query.trim()}”`}
+            </div>
+            {searchTruncated ? (
+              <div className="muted" style={{ marginBottom: 12, fontSize: 12 }}>
+                Showing the first matches. Refine the search to narrow it down.
+              </div>
+            ) : null}
+          </>
         ) : null}
 
         {homeView ? (
@@ -1458,7 +1576,7 @@ export default function FileBrowser({
                 onClick={() => openItem(item)}
                 role="button"
                 tabIndex={0}
-                draggable={mode === "files" && !inShared}
+                draggable={mode === "files" && !inShared && user.canUpload}
                 onDragStart={(event) => {
                   event.dataTransfer.setData("application/x-vault-item", item.path);
                   event.dataTransfer.effectAllowed = "move";
@@ -1524,7 +1642,7 @@ export default function FileBrowser({
                 } ${dragOverPath === item.path ? "drop-target" : ""}`}
                 key={item.path}
                 onClick={() => openItem(item)}
-                draggable={mode === "files" && !inShared}
+                draggable={mode === "files" && !inShared && user.canUpload}
                 onDragStart={(event) => {
                   event.dataTransfer.setData("application/x-vault-item", item.path);
                   event.dataTransfer.effectAllowed = "move";
@@ -1652,7 +1770,7 @@ export default function FileBrowser({
                     <span style={{ color: "var(--ok)", fontSize: 12 }}>Done</span>
                   ) : task.status === "error" ? (
                     <>
-                      <button className="btn ghost small" onClick={() => void uploadOne(task)}>
+                      <button className="btn ghost small" onClick={() => resumeTask(task)}>
                         Retry
                       </button>
                       <button className="icon-btn" onClick={() => void cancelTask(task)} title="Cancel">
@@ -1661,7 +1779,7 @@ export default function FileBrowser({
                     </>
                   ) : task.status === "paused" ? (
                     <>
-                      <button className="btn ghost small" onClick={() => void uploadOne(task)}>
+                      <button className="btn ghost small" onClick={() => resumeTask(task)}>
                         Resume
                       </button>
                       <button className="icon-btn" onClick={() => void cancelTask(task)} title="Cancel">

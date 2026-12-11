@@ -234,13 +234,25 @@ export default function VideoPlayer({ item }: { item: Item }) {
   // Poll for the first HLS segment; 1s keeps startup snappy.
   useEffect(() => {
     if (mode !== "preparing" || !key) return;
+    let attempts = 0;
     const timer = window.setInterval(async () => {
+      attempts += 1;
       try {
         const res = await fetch(`/api/hls/${key}`);
         const data = await res.json().catch(() => null);
-        if (data?.ready) setMode("hls");
+        if (data?.ready) {
+          setMode("hls");
+          return;
+        }
+        if (attempts > 6 && !data?.running && !data?.queued) {
+          setError("Could not prepare this video. Try downloading it.");
+          setMode("error");
+        }
       } catch {
-        /* keep waiting */
+        if (attempts > 6) {
+          setError("Could not reach the server while preparing this video.");
+          setMode("error");
+        }
       }
     }, 1000);
     return () => window.clearInterval(timer);

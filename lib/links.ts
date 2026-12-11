@@ -98,6 +98,19 @@ export function revokeLinksUnder(ownerId: number, rel: string) {
   }
 }
 
+/** Public paths are shared by everyone; revoke every creator's links on change. */
+export function revokePublicLinks(rel: string) {
+  if (!rel) return;
+  const base = `public/${rel}`;
+  const rows = db()
+    .prepare("SELECT id, path FROM public_links")
+    .all() as Array<{ id: number; path: string }>;
+  const remove = db().prepare("DELETE FROM public_links WHERE id = ?");
+  for (const row of rows) {
+    if (row.path === base || row.path.startsWith(`${base}/`)) remove.run(row.id);
+  }
+}
+
 export function cleanupUserLinks(userId: number) {
   db().prepare("DELETE FROM public_links WHERE owner_id = ?").run(userId);
 }
@@ -127,6 +140,9 @@ function cleanSub(sub: string | null | undefined) {
   if (cleaned.includes("\0")) throw new Error("Not found");
   const parts = cleaned ? cleaned.split("/") : [];
   if (parts.some((part) => part === "." || part === ".." || part === "")) {
+    throw new Error("Not found");
+  }
+  if (parts.some((part) => part.startsWith("."))) {
     throw new Error("Not found");
   }
   return parts;

@@ -208,12 +208,16 @@ remaining actions. Summary:
 - Optional TOTP two-factor authentication with QR setup
 - CSRF protection via Origin + `Sec-Fetch-Site` checks on every mutation
 - Strict security headers and CSP; `X-Frame-Options`, `nosniff`, no-referrer
-- Path-traversal and symlink-escape guard on every file operation; private folders isolated per user
-- Private folders can be shared read-only with named users; no recipient writes or re-sharing
+- Path-traversal and symlink-escape guard on every file operation; private folders isolated per user, including shared-folder symlink roots
+- Private folders can be shared read-only with named users; recipients cannot copy, write or re-share
+- `Can upload` off makes an account read-only at the API and in the UI
 - Optional temporary links for files and folders with a 1-hour, 24-hour or 7-day expiry; tokens are stored hashed and can be revoked
-- SVG/HTML/XML/JS forced to download (no stored XSS); ZIP skips symlinks
-- Upload chunk and file-size caps
+- Public link pages can be exposed through a restricted Cloudflare tunnel (`/s/*` and static assets only); the login/API/admin stay LAN/Tailscale-only
+- HLS transcodes are access-checked per user and revalidate the source path, so revoked shares stop playback
+- SVG/HTML/XML/JS forced to download (no stored XSS); ZIP skips symlinks and caps file/depth counts
+- Upload chunk, request-body and free-space caps; empty files are supported
 - Audit log of logins, uploads, deletes, admin actions and password/2FA changes
+- Next.js is pinned and audited (`npm audit --omit=dev` = 0)
 
 ## Storage
 
@@ -246,7 +250,7 @@ COOKIE_SECURE=1          # Secure __Host- cookie; requires HTTPS
 TRUST_PROXY=1            # Caddy overwrites X-Forwarded-For
 SESSION_IDLE_DAYS=7
 MAX_UPLOAD_GB=200
-PUBLIC_LINK_ORIGIN=https://sz.tailfa92e2.ts.net:3000
+PUBLIC_LINK_ORIGIN=https://cove.example.com
 
 TRANSCODE_CONCURRENCY=2
 THUMB_CONCURRENCY_IMAGES=4

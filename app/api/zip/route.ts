@@ -10,20 +10,27 @@ export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 const MAX_ITEMS = 500;
+const MAX_FILES = 10_000;
+const MAX_DEPTH = 32;
 
 async function addDirectory(
   archive: ZipFile,
   absDir: string,
   prefix: string,
+  state: { files: number },
+  depth = 0,
 ) {
+  if (depth > MAX_DEPTH) throw new Error("Archive too large");
   const entries = await fs.promises.readdir(absDir, { withFileTypes: true });
   for (const entry of entries) {
     if (entry.isSymbolicLink()) continue; // never follow links outside the space
     const full = path.join(absDir, entry.name);
     const name = `${prefix}/${entry.name}`;
     if (entry.isDirectory()) {
-      await addDirectory(archive, full, name);
+      await addDirectory(archive, full, name, state, depth + 1);
     } else if (entry.isFile()) {
+      state.files += 1;
+      if (state.files > MAX_FILES) throw new Error("Archive too large");
       archive.addFile(full, name);
     }
   }
@@ -53,12 +60,25 @@ export async function GET(req: NextRequest) {
   output.on("error", () => output.destroy());
   req.signal.addEventListener("abort", () => output.destroy());
 
-  for (const entry of entries) {
-    if (entry.isDir) {
-      await addDirectory(archive, entry.abs, entry.name);
-    } else {
-      archive.addFile(entry.abs, entry.name);
+  const state = { files: 0 };
+  try {
+    for (const entry of entries) {
+      if (entry.isDir) {
+        await addDirectory(archive, entry.abs, entry.name, state);
+      } else {
+        state.files += 1;
+        if (state.files > MAX_FILES) throw new Error("Archive too large");
+        archive.addFile(entry.abs, entry.name);
+      }
     }
+  } catch (error) {
+    output.destroy();
+    return fail(
+      error instanceof Error && error.message === "Archive too large"
+        ? "Selection is too large for a ZIP"
+        : "Could not build ZIP",
+      error instanceof Error && error.message === "Archive too large" ? 413 : 500,
+    );
   }
   archive.end();
 

@@ -47,7 +47,9 @@ export default function SecurityPanel({ user }: { user: SessionUser }) {
       setNext("");
       setConfirm("");
       setNotice("Password changed. Other devices were signed out.");
-      router.replace("/files");
+      if (user.mustChangePassword) {
+        router.replace("/files");
+      }
       router.refresh();
     } catch {
       setPwError("Could not reach the server");

@@ -59,10 +59,12 @@ export default function PublicHome({
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const rowRef = useRef<HTMLDivElement>(null);
+  const dataRef = useRef<HomeData | null>(null);
+  dataRef.current = data;
 
   useEffect(() => {
     let cancelled = false;
-    setLoading(true);
+    if (!dataRef.current) setLoading(true);
     setError("");
     const url = `/api/home${refreshToken > 0 ? "?fresh=1" : ""}`;
     fetch(url)

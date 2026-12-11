@@ -99,6 +99,7 @@ function open(): DatabaseSync {
   if (globalForDb.__coveDb) return globalForDb.__coveDb;
   const database = new DatabaseSync(path.join(dataDir, "app.db"));
   database.exec("PRAGMA journal_mode = WAL");
+  database.exec("PRAGMA busy_timeout = 5000");
   database.exec("PRAGMA foreign_keys = ON");
   database.exec("PRAGMA synchronous = NORMAL");
   database.exec(SCHEMA);
@@ -115,7 +116,13 @@ function open(): DatabaseSync {
   };
   if (seeded.c === 0) {
     const username = process.env.ADMIN_USERNAME || "admin";
-    const password = process.env.ADMIN_PASSWORD || "admin123";
+    const password = process.env.ADMIN_PASSWORD;
+    if (
+      !password ||
+      ["admin123", "change-me-before-first-start", "change-me", "password"].includes(password)
+    ) {
+      throw new Error("Set a strong ADMIN_PASSWORD before creating the first admin account");
+    }
     database
       .prepare(
         `INSERT INTO users (username, password_hash, role, can_upload, must_change_password, created_at)
@@ -126,13 +133,15 @@ function open(): DatabaseSync {
       `[init] created admin account "${username}" — you will be asked to change its password`,
     );
   } else {
-    // Force a password change if the seeded admin still has the default password.
+    // Force a password change if the seeded admin still has the configured default password.
     const username = process.env.ADMIN_USERNAME || "admin";
-    const defaultPassword = process.env.ADMIN_PASSWORD || "admin123";
-    const admin = database
-      .prepare("SELECT id, password_hash FROM users WHERE username = ?")
-      .get(username) as { id: number; password_hash: string } | undefined;
-    if (admin && compareSync(defaultPassword, admin.password_hash)) {
+    const defaultPassword = process.env.ADMIN_PASSWORD;
+    const admin = defaultPassword
+      ? (database
+          .prepare("SELECT id, password_hash FROM users WHERE username = ?")
+          .get(username) as { id: number; password_hash: string } | undefined)
+      : undefined;
+    if (admin && defaultPassword && compareSync(defaultPassword, admin.password_hash)) {
       database
         .prepare("UPDATE users SET must_change_password = 1 WHERE id = ?")
         .run(admin.id);

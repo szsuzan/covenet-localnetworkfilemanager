@@ -5,8 +5,11 @@ Wants=network-online.target fileshare.service
 
 [Service]
 Type=simple
-WorkingDirectory=%h/cove
+WorkingDirectory=%h/Development/InternalWebSharing
 ExecStart=%h/.local/bin/caddy run --config deploy/Caddyfile --adapter caddyfile
+# Set this to the LAN IPv6 prefix when clients reach sz.local over IPv6,
+# e.g. 2400:abcd:1234:5678::/64. The default only trusts ULA/link-local.
+# Environment=LAN_IPV6_PREFIX=
 Restart=always
 RestartSec=2
 

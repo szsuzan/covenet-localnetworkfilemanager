@@ -62,7 +62,9 @@ export default function Viewer({
         if (current.kind !== "image") onClose();
         return;
       }
-      if (current.kind === "image" || current.kind === "pdf") return;
+      if (current.kind === "image" || current.kind === "pdf" || current.kind === "video") {
+        return;
+      }
       if (event.key === "ArrowLeft" && previous) onSelect(previous);
       if (event.key === "ArrowRight" && next) onSelect(next);
     };

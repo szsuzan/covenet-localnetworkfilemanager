@@ -118,3 +118,61 @@ curl -s --cacert public/cove-ca.crt -o /dev/null -w '%{http_code}\n' \
 Caddy listens on `0.0.0.0:3000` (TLS); Next listens on `127.0.0.1:3100`.
 `COOKIE_SECURE=1` and `TRUST_PROXY=1`. The certificate SANs and CA are refreshed
 by `./deploy/issue-cert.sh`.
+
+## Full audit — 2026-12-11
+
+Scope: application authz, public links, file/upload paths, HLS, thumbnails/ZIP,
+admin, cleanup, TLS/tunnel exposure, backups, dependencies.
+
+### Fixed
+
+- **Shared-folder symlink escape.** `resolveUserPath()` confined symlinks to the
+  owner's whole Private space. It now confines them to the granted folder root.
+- **HLS IDOR/cancel.** Transcode keys are now bound to user access records and
+  re-checked against the source path on every status/segment request, so revoked
+  shares and other users cannot read/cancel a transcode.
+- **Upload ID takeover.** Upload init no longer lets another account delete or
+  overwrite an in-progress upload. IDs now include the user id.
+- **Read-only accounts.** `can_upload=0` now blocks file mutations and trash
+  restore/delete in the API; the UI hides the controls.
+- **Share re-sharing.** Copying from `shared/*` is blocked, and the Copy controls
+  are hidden in shared space.
+- **Hidden files in folder links.** Direct hidden subpaths (`.env`, `.git/...`) are
+  rejected even though listings/ZIPs already skipped them.
+- **Public-path link revocation.** Renaming/moving/deleting a Public file/folder
+  now revokes all links for that path, not only Private owner links.
+- **Unbounded bodies.** Login JSON is capped; Caddy caps request bodies at 40 MB;
+  upload chunks are streamed with a 32 MiB cap before buffering.
+- **Upload disk guard.** Init checks free space with a 10 GB reserve.
+- **DoSS limits.** HLS pending queue capped; preview/media jobs use the shared
+  limiters and probe caching; ZIP walks cap files/depth.
+- **Empty-file uploads.** Init creates the empty part so 0-byte uploads complete.
+- **Archive safety.** Empty trash no longer deletes deleted-account archives;
+  those expire with the trash retention.
+- **Admin 2FA reset** now revokes sessions. **TOTP/username audit rows** are
+  length-capped; login usernames are validated before throttling.
+- **Cleanup** starts with the server via `instrumentation.ts`, independent of page
+  visits, and prunes login-throttle rows. DB `busy_timeout=5000`.
+- **Dependencies.** Next.js upgraded 16.4.3 → 16.5.1; `npm audit --omit=dev` = 0.
+- **Public exposure.** Caddy only serves the app to loopback/LAN/Tailscale
+  (`remote_ip`); the Cloudflare tunnel is restricted to `/s/*`, `/_next/*` and
+  static assets. Login/API/admin are not reachable through it. `PUBLIC_LINK_ORIGIN`
+  points at the stable tunnel hostname.
+- **Backups.** Retention now sorts by timestamp name, not the rsync-preserved
+  directory mtime, and verifies the new snapshot/latest symlink. A full manual
+  snapshot was created and verified; backup directories are 700.
+- **Deploy** stops Next before building, restarts in a trap, and uses `curl -f`.
+
+### Residual
+
+- UFW is still disabled; SSH is password-authenticated. Enable the firewall rules
+  in `docs/OPERATIONS.md` and use keys, or bind Caddy to explicit interfaces.
+- The app still runs as the login user; a dedicated service user, cgroup memory
+  cap and stronger systemd sandboxing are recommended.
+- Backups are on the same disk and unencrypted. Use an external/encrypted target.
+- No per-user quota; a trusted uploader can fill the disk (now with a free-space
+  check).
+- TOTP codes are replayable within the time window; 2FA setup does not re-prompt
+  for the password. Low impact with a hijacked session.
+- No rate limit per user for search/recent/thumb/media; ZIP/HLS caps reduce the
+  worst cases.

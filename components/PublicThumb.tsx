@@ -19,7 +19,13 @@ export default function PublicThumb({
     if (img && img.complete && img.naturalWidth === 0) setFailed(true);
   }, [src]);
 
-  if (!src || failed) return <KindIcon kind={kind} size={18} />;
+  if (!src || failed) {
+    return (
+      <span className="kind-icon">
+        <KindIcon kind={kind} size={18} />
+      </span>
+    );
+  }
   return (
     <img
       ref={ref}

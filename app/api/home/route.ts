@@ -110,18 +110,16 @@ export async function GET(req: NextRequest) {
 
       if (kind === "video") {
         videos.push(item);
-      } else if (kind === "image") {
-        if (node.virtual !== "public") {
-          const album = albums.get(node.virtual) ?? {
-            name: path.basename(node.virtual),
-            path: node.virtual,
-            updated: 0,
-            covers: [],
-          };
-          album.updated = Math.max(album.updated, item.mtime);
-          album.covers.push(item);
-          albums.set(node.virtual, album);
-        }
+      } else if (kind === "image" && node.virtual !== "public") {
+        const album = albums.get(node.virtual) ?? {
+          name: path.basename(node.virtual),
+          path: node.virtual,
+          updated: 0,
+          covers: [],
+        };
+        album.updated = Math.max(album.updated, item.mtime);
+        album.covers.push(item);
+        albums.set(node.virtual, album);
       } else {
         files.push(item);
       }

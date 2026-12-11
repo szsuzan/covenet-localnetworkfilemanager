@@ -115,12 +115,25 @@ scripts/
   concurrency limits. Downloads are forced attachments, and folder ZIPs skip
   hidden files and symlinks. Everything is `no-store` except thumbnails.
 - Streaming uses HTTP range requests. Unsupported video formats start an HLS
-  job; the client polls for readiness and plays the generated playlist.
-- Uploads are chunked at 24 MiB (the API caps a chunk at 32 MiB). The client
-  uses XHR so progress moves inside a chunk, retries transient network errors,
-  and keeps a screen wake lock while a transfer runs. The server keeps the
+  job; the client polls for readiness and plays the generated playlist. Each
+  transcode key has per-user access records under `data/hls/access`; every
+  status/segment request re-resolves that user's source path, so revoked shares
+  and other accounts cannot read or cancel it.
+- Uploads are chunked at 24 MiB (the API caps a chunk at 32 MiB; the body is
+  streamed with a cap before buffering). The client uses XHR so progress moves
+  inside a chunk, retries transient network errors, and keeps a screen wake lock
+  while a transfer runs. Init checks free disk space. The server keeps the
   `.part` file and its offset, so an interrupted upload resumes from the last
   confirmed chunk. Partial uploads older than 24 hours are pruned.
+- `can_upload=0` is read-only: the files/upload/trash routes reject mutations and
+  the UI hides the controls. Copying out of `shared/*` is rejected.
+- ZIP walks cap at 10,000 files and depth 32; requests that exceed it return 413.
+  Public folder links reject hidden subpaths even though listings/ZIPs skip them.
+- Cleanup starts with the server via `instrumentation.ts`; it no longer depends
+  on an authenticated page load.
+- Caddy proxies only loopback, private LAN, Tailscale and the LAN IPv6 prefix.
+  Direct public clients get 404. A Cloudflare tunnel, if used, must ingress only
+  `/s/*`, `/_next/*` and static files.
 - SQLite migrations are additive `ensureColumn` calls in `lib/db.ts`; keep the
   schema backward compatible.
 

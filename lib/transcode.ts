@@ -3,7 +3,9 @@ import fs from "node:fs";
 import path from "node:path";
 import { spawn } from "node:child_process";
 import { transcodeConcurrency } from "./limits";
-import { HLS_ROOT } from "./paths";
+import { HLS_ROOT, resolveUserPath } from "./paths";
+
+export const HLS_ACCESS_ROOT = path.join(HLS_ROOT, "access");
 
 export function hlsKey(rel: string, stat: fs.Stats, start = 0) {
   return crypto
@@ -14,6 +16,34 @@ export function hlsKey(rel: string, stat: fs.Stats, start = 0) {
 
 export function hlsDir(key: string) {
   return path.join(HLS_ROOT, key);
+}
+
+/** Remember which session user may read a transcode, and the path they used. */
+export function grantHlsAccess(
+  key: string,
+  user: { id: number; username: string },
+  virtualPath: string,
+) {
+  const dir = path.join(HLS_ACCESS_ROOT, key);
+  fs.mkdirSync(dir, { recursive: true });
+  fs.writeFileSync(path.join(dir, String(user.id)), virtualPath, { mode: 0o600 });
+}
+
+/** Re-check the stored path so revoked shares or deleted files stop playback. */
+export function canUseHls(
+  key: string,
+  user: { id: number; username: string },
+) {
+  try {
+    const stored = fs.readFileSync(
+      path.join(HLS_ACCESS_ROOT, key, String(user.id)),
+      "utf8",
+    );
+    const { abs } = resolveUserPath(user, stored);
+    return fs.statSync(abs).isFile();
+  } catch {
+    return false;
+  }
 }
 
 export function isKey(key: string) {
@@ -46,6 +76,7 @@ const activeKeys = new Set<string>();
 const activeChildren = new Map<string, ReturnType<typeof spawn>>();
 const queuedKeys = new Set<string>();
 const pending: Array<{ abs: string; key: string; start: number }> = [];
+const MAX_PENDING = 32;
 let active = 0;
 
 export function isQueued(key: string) {
@@ -108,13 +139,19 @@ function spawnJob(abs: string, key: string, start: number) {
   if (child.pid) {
     fs.writeFileSync(path.join(dir, "ffmpeg.pid"), String(child.pid));
   }
-  child.on("exit", () => {
+  fs.closeSync(log);
+  let finished = false;
+  const finish = () => {
+    if (finished) return;
+    finished = true;
     activeChildren.delete(key);
     fs.rmSync(path.join(dir, "ffmpeg.pid"), { force: true });
     activeKeys.delete(key);
     active = Math.max(0, active - 1);
     pump();
-  });
+  };
+  child.on("exit", finish);
+  child.on("error", finish);
 }
 
 /**
@@ -125,10 +162,11 @@ export function startTranscode(
   abs: string,
   key: string,
   start = 0,
-): "ready" | "running" {
+): "ready" | "running" | "full" {
   if (isReady(key)) return "ready";
   if (activeKeys.has(key) || queuedKeys.has(key)) return "running";
   if (runningPid(key)) return "running";
+  if (pending.length >= MAX_PENDING) return "full";
 
   pending.push({ abs, key, start: Math.max(0, Math.floor(start)) });
   queuedKeys.add(key);

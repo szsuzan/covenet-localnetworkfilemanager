@@ -104,6 +104,10 @@ export default function PageShell({
             <LockIcon />
             <span>Private</span>
           </a>
+          <a className="side-link" href="/files?path=shared">
+            <UsersIcon />
+            <span>Shared with me</span>
+          </a>
 
           <div className="side-label">Manage</div>
           <a className={`side-link ${active === "trash" ? "active" : ""}`} href="/trash">
@@ -150,7 +154,7 @@ export default function PageShell({
             <input
               value={query}
               onChange={(event) => setQuery(event.target.value)}
-              placeholder="Search files and folders  ( / )"
+              placeholder="Search files and folders"
               aria-label="Search"
             />
           </form>
@@ -198,6 +202,10 @@ export default function PageShell({
         <a className={active === "favorites" ? "active" : ""} href="/files?view=favorites">
           <StarIcon />
           <span>Favorites</span>
+        </a>
+        <a href="/files?path=shared">
+          <UsersIcon />
+          <span>Shared</span>
         </a>
         <a className={active === "trash" ? "active" : ""} href="/trash">
           <TrashIcon />

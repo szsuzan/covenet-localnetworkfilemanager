@@ -108,7 +108,10 @@ export function resolveUserPath(
     if (relative.startsWith("..") || path.isAbsolute(relative)) {
       throw new Error("Invalid path");
     }
-    assertRealInside(base, abs);
+    // A share grants one folder, not the owner's whole Private space. Confine
+    // symlinks inside it to the granted root as well.
+    const grantRoot = path.join(base, grant.path);
+    assertRealInside(grantRoot, abs);
     return { abs, virtual: ["shared", owner, requested].join("/") };
   }
 

@@ -15,7 +15,17 @@ function notFound() {
   });
 }
 
-async function addDirectory(archive: ZipFile, absDir: string, prefix: string) {
+const MAX_FILES = 10_000;
+const MAX_DEPTH = 32;
+
+async function addDirectory(
+  archive: ZipFile,
+  absDir: string,
+  prefix: string,
+  state: { files: number },
+  depth = 0,
+) {
+  if (depth > MAX_DEPTH) throw new Error("Archive too large");
   const entries = await fs.promises.readdir(absDir, { withFileTypes: true });
   for (const entry of entries) {
     if (entry.name.startsWith(".")) continue;
@@ -23,8 +33,10 @@ async function addDirectory(archive: ZipFile, absDir: string, prefix: string) {
     const full = path.join(absDir, entry.name);
     const name = `${prefix}/${entry.name}`;
     if (entry.isDirectory()) {
-      await addDirectory(archive, full, name);
+      await addDirectory(archive, full, name, state, depth + 1);
     } else if (entry.isFile()) {
+      state.files += 1;
+      if (state.files > MAX_FILES) throw new Error("Archive too large");
       archive.addFile(full, name);
     }
   }
@@ -51,9 +63,15 @@ export async function GET(
   req.signal.addEventListener("abort", () => output.destroy());
 
   try {
-    await addDirectory(archive, target.abs, target.name);
-  } catch {
+    await addDirectory(archive, target.abs, target.name, { files: 0 });
+  } catch (error) {
     output.destroy();
+    if (error instanceof Error && error.message === "Archive too large") {
+      return new Response("Archive too large", {
+        status: 413,
+        headers: { "Cache-Control": "no-store", "X-Robots-Tag": "noindex" },
+      });
+    }
     return notFound();
   }
   archive.end();

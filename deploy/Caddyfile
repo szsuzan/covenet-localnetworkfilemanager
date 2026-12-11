@@ -12,13 +12,26 @@
 
 https://:3000 {
 	tls data/caddy/cove.crt data/caddy/cove.key
-	encode zstd gzip
 
-	header {
-		-Server
+	# Only LAN, loopback and Tailscale may reach the app. Direct public IPv6
+	# requests are rejected; public link traffic uses the Cloudflare tunnel.
+	# Update the LAN IPv6 prefix after an ISP/network change.
+	@local remote_ip 127.0.0.1/32 ::1/128 10.0.0.0/8 172.16.0.0/12 192.168.0.0/16 100.64.0.0/10 fd7a:115c:a1e0::/48 {$LAN_IPV6_PREFIX:fd00::/8}
+	handle @local {
+		request_body {
+			max_size 40MB
+		}
+		encode zstd gzip
+
+		header {
+			-Server
+		}
+
+		reverse_proxy 127.0.0.1:3100 {
+			header_up X-Forwarded-For {remote_host}
+			flush_interval -1
+		}
 	}
 
-	reverse_proxy 127.0.0.1:3100 {
-		flush_interval -1
-	}
+	respond "Not found" 404
 }

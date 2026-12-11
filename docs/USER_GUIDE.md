@@ -79,8 +79,9 @@ own Private space.
 3. Select one or more existing users and save.
 
 Recipients see the folder under **Shared with me**. They get **read-only**
-access: browse, stream, preview and download, but no upload, rename, move,
-delete or re-share. Uncheck users in the same Share dialog to revoke access.
+access: browse, stream, preview and download, but no upload, rename, move, copy
+into their own space, delete or re-share. Uncheck users in the same Share dialog
+to revoke access.
 
 Renaming, moving or deleting the folder revokes its shares. Folder shares are
 between named accounts only.
@@ -111,15 +112,12 @@ and create a new one. Expired links stop working, and renaming, moving or
 deleting the item invalidates its links. Shared folders cannot be published this
 way.
 
-“Public” here means anyone who can reach the server — the LAN, the hotspot or
-Tailscale. It does not expose CoveNet to the internet by itself.
-
-Create the link from a hostname, not an IP. Links use a stable hostname when one
-is configured, so they keep working when the laptop changes networks. `sz.local`
-works on the LAN when the CoveNet CA is installed; the Tailscale name works for
-devices on the tailnet. If the dialog warns that the link uses a raw IP, ask the
-admin to set `PUBLIC_LINK_ORIGIN` or open CoveNet through the Tailscale name.
-The recipient must be able to resolve that hostname and trust the CoveNet CA.
+“Public” here means anyone who can reach the link page. The app, login and APIs
+stay on the LAN/Tailscale; a host may expose only `/s/*` link pages through a
+restricted tunnel. Links use the stable host configured in `PUBLIC_LINK_ORIGIN`
+(usually the tunnel hostname), so they keep working when the laptop changes
+networks. If the dialog warns that the link uses a raw IP, ask the admin to set
+`PUBLIC_LINK_ORIGIN` or open CoveNet through a stable hostname.
 
 In-app browsers — Messenger, Instagram, WhatsApp and similar — usually block
 file downloads and ignore download headers. If someone opens a link there,
@@ -135,7 +133,9 @@ A website cannot force those apps to download a file or leave their browser.
 ## Upload files
 
 Uploads require the **upload** permission on your account. If the Upload button
-is missing, ask the admin to enable it.
+is missing, ask the admin to enable it. Accounts without upload permission are
+read-only: Upload/New folder/Copy/Move/Delete and trash restore/delete are hidden
+and rejected by the API.
 
 Ways to upload:
 

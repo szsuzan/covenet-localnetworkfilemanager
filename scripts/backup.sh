@@ -28,13 +28,16 @@ if [ -d "$LATEST" ]; then
 else
   rsync -a "$STORAGE_ROOT/" "$TARGET/"
 fi
+[ -d "$TARGET" ] || { echo "Snapshot was not created: $TARGET" >&2; exit 1; }
 ln -sfn "$TARGET" "$LATEST"
+[ -d "$LATEST" ] || { echo "latest symlink is dangling: $LATEST" >&2; exit 1; }
 
 sqlite3 "$APP_DIR/data/app.db" ".backup '$DB_DIR/app-$STAMP.db.tmp'"
 mv "$DB_DIR/app-$STAMP.db.tmp" "$DB_DIR/app-$STAMP.db"
 
-# Keep the last 14 daily snapshots.
-ls -1dt "$FILES_DIR"/20* 2>/dev/null | tail -n +15 | xargs -r rm -rf
+# Keep the last 14 daily snapshots. Sort by the timestamp in the name: rsync -a
+# copies the source directory mtime, so mtime ordering is not reliable here.
+ls -1d "$FILES_DIR"/20* 2>/dev/null | sort -r | tail -n +15 | xargs -r rm -rf
 ls -1t "$DB_DIR"/app-*.db 2>/dev/null | tail -n +15 | xargs -r rm -f
 
 date -Is > "$DEST/last-backup.txt"
