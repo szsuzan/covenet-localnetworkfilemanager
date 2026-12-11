@@ -2782,6 +2782,7 @@ html[data-theme="light"] .viewer {
 
 .movie-card {
   flex: 0 0 258px;
+  min-width: 0;
   padding: 0;
   border: 0;
   background: transparent;
@@ -3180,7 +3181,7 @@ html[data-theme="light"] .home-art-tile {
   }
 
   .movie-card {
-    flex-basis: 210px;
+    flex-basis: 168px;
   }
 
   .movie-row {
@@ -3189,8 +3190,8 @@ html[data-theme="light"] .home-art-tile {
   }
 
   .album-grid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 10px;
+    grid-template-columns: repeat(auto-fill, minmax(104px, 1fr));
+    gap: 8px;
   }
 
   .home-empty {
