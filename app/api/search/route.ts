@@ -2,6 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { NextResponse, type NextRequest } from "next/server";
 import { apiUser, fail } from "@/lib/api";
+import { db } from "@/lib/db";
 import { kindOf } from "@/lib/kinds";
 import {
   isHidden,
@@ -23,8 +24,13 @@ type ScanNode = { dir: string; virtual: string; depth: number };
 export async function GET(req: NextRequest) {
   const user = await apiUser();
   if (!user) return fail("Not signed in", 401);
-  const query = (new URL(req.url).searchParams.get("q") || "").trim().toLowerCase();
+  const params = new URL(req.url).searchParams;
+  const query = (params.get("q") || "").trim().toLowerCase();
   if (query.length < 2) return NextResponse.json({ items: [] });
+
+  const type = params.get("type") || "";
+  const sinceDays = Number(params.get("since")) || 0;
+  const since = sinceDays > 0 ? Date.now() - sinceDays * 24 * 60 * 60 * 1000 : 0;
 
   const items: unknown[] = [];
   let scanned = 0;
@@ -36,6 +42,24 @@ export async function GET(req: NextRequest) {
       depth: 0,
     },
   ];
+
+  // Folders shared with this user are searchable too.
+  const grants = db()
+    .prepare(
+      `SELECT s.path AS path, owner.username AS owner
+       FROM shares s
+       JOIN users owner ON owner.id = s.owner_id
+       JOIN users grantee ON grantee.id = s.grantee_id
+       WHERE grantee.username = ? AND s.permission = 'read'`,
+    )
+    .all((user as SpaceUser).username) as Array<{ path: string; owner: string }>;
+  for (const grant of grants) {
+    queue.push({
+      dir: path.join(PRIVATE_ROOT, grant.owner, grant.path),
+      virtual: ["shared", grant.owner, grant.path].join("/"),
+      depth: 0,
+    });
+  }
 
   while (queue.length && items.length < MAX_RESULTS && scanned < MAX_SCANNED) {
     const node = queue.shift()!;
@@ -65,13 +89,16 @@ export async function GET(req: NextRequest) {
       } catch {
         continue;
       }
+      const kind = kindOf(entry.name, isDir);
+      if (type && kind !== type) continue;
+      if (since && stat.mtimeMs < since) continue;
       items.push({
         name: entry.name,
         path: virtualJoin(node.virtual, entry.name),
         isDir,
         size: isDir ? 0 : stat.size,
         mtime: Math.floor(stat.mtimeMs),
-        kind: kindOf(entry.name, isDir),
+        kind,
       });
     }
   }

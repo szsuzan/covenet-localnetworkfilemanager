@@ -28,6 +28,7 @@ export default function LinkDialog({
   const [links, setLinks] = useState<LinkRow[]>([]);
   const [hours, setHours] = useState(24);
   const [created, setCreated] = useState("");
+  const [createdQr, setCreatedQr] = useState("");
   const [createdId, setCreatedId] = useState<number | null>(null);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
@@ -106,6 +107,7 @@ export default function LinkDialog({
       setCreated(
         absolute.startsWith("http") ? absolute : `${window.location.origin}${absolute}`,
       );
+      setCreatedQr(typeof data.qr === "string" ? data.qr : "");
       setCreatedId(Number(data.id) || null);
       setLinks(data.links || []);
     } catch (createError) {
@@ -129,6 +131,7 @@ export default function LinkDialog({
       setLinks((current) => current.filter((entry) => entry.id !== link.id));
       if (link.id === createdId) {
         setCreated("");
+        setCreatedQr("");
         setCreatedId(null);
       }
     } catch (revokeError) {
@@ -209,6 +212,15 @@ export default function LinkDialog({
               <div className="muted" style={{ fontSize: 11.5 }}>
                 Copy it now — the full link is not shown again.
               </div>
+              {createdQr ? (
+                <img
+                  className="link-qr"
+                  src={createdQr}
+                  alt="QR code for this link"
+                  width={168}
+                  height={168}
+                />
+              ) : null}
             </>
           ) : null}
 

@@ -62,10 +62,27 @@ export default function VideoPlayer({ item }: { item: Item }) {
   const [controlsVisible, setControlsVisible] = useState(true);
   const [waiting, setWaiting] = useState(false);
   const [pipSupported, setPipSupported] = useState(false);
+  const [tracks, setTracks] = useState<
+    Array<{ name: string; label: string; lang: string; default: boolean; src: string }>
+  >([]);
 
   const src = `/api/stream?path=${encodeURIComponent(item.path)}&v=${item.mtime}`;
   const poster = `/api/thumb?path=${encodeURIComponent(item.path)}&v=${item.mtime}`;
   const positionKey = `pos:${item.path}`;
+
+  useEffect(() => {
+    let cancelled = false;
+    setTracks([]);
+    fetch(`/api/subs?path=${encodeURIComponent(item.path)}`)
+      .then((res) => (res.ok ? res.json() : { tracks: [] }))
+      .then((data) => {
+        if (!cancelled && Array.isArray(data.tracks)) setTracks(data.tracks);
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [item.path]);
 
   const saveProgress = useCallback(
     (keepalive = false) => {
@@ -730,7 +747,18 @@ export default function VideoPlayer({ item }: { item: Item }) {
         onError={() => {
           if (mode === "direct" && !forceHls) setForceHls(true);
         }}
-      />
+      >
+        {tracks.map((track) => (
+          <track
+            key={track.name}
+            kind="subtitles"
+            src={track.src}
+            srcLang={track.lang}
+            label={track.label}
+            default={track.default}
+          />
+        ))}
+      </video>
 
       <div
         className={`vp-spinner vp-spinner-center ${waiting && !error ? "is-visible" : ""}`}

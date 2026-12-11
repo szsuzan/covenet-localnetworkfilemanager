@@ -10,6 +10,7 @@ import PublicThumb from "@/components/PublicThumb";
 import OpenInBrowser from "@/components/OpenInBrowser";
 import { extension, isInlineSafe, kindOf } from "@/lib/kinds";
 import { resolveLink, type LinkTarget } from "@/lib/links";
+import { sidecarSubs } from "@/lib/subs";
 
 export const dynamic = "force-dynamic";
 
@@ -281,6 +282,8 @@ export default async function SharedFilePage({
   const view = `/s/${token}/view${query}`;
   const thumb = thumbHref(token, target.parts, target.mtime);
   const download = `/s/${token}/download${query}`;
+  const subtitles = playableVideo ? await sidecarSubs(target.abs) : [];
+  const subtitleBase = `/s/${token}/subs${query ? `${query}&` : "?"}`;
 
   return (
     <main className="link-page">
@@ -305,7 +308,18 @@ export default async function SharedFilePage({
                   controls
                   playsInline
                   preload="metadata"
-                />
+                >
+                  {subtitles.map((sub) => (
+                    <track
+                      key={sub.name}
+                      kind="subtitles"
+                      src={`${subtitleBase}sub=${encodeURIComponent(sub.name)}`}
+                      srcLang={sub.lang}
+                      label={sub.label}
+                      default={sub.default}
+                    />
+                  ))}
+                </video>
                 <p className="link-preview-note">
                   If the video does not play in this browser, download it.
                 </p>

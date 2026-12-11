@@ -2,8 +2,9 @@ import fs from "node:fs";
 import path from "node:path";
 import { NextResponse, type NextRequest } from "next/server";
 import { apiUser, fail } from "@/lib/api";
+import { db } from "@/lib/db";
 import { kindOf } from "@/lib/kinds";
-import { isHidden, PUBLIC_ROOT, virtualJoin } from "@/lib/paths";
+import { isHidden, PUBLIC_ROOT, resolveUserPath, virtualJoin } from "@/lib/paths";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -35,13 +36,51 @@ function kindOfName(name: string) {
   return kindOf(name);
 }
 
+/** Resumable videos for this user, across public, private and shared spaces. */
+async function continueWatching(user: { id: number; username: string }) {
+  const rows = db()
+    .prepare(
+      `SELECT path, position, duration FROM watch_progress
+       WHERE user_id = ? AND position > 3
+       ORDER BY updated_at DESC LIMIT 48`,
+    )
+    .all(user.id) as Array<{ path: string; position: number; duration: number }>;
+
+  const items: Array<Item & { position: number; duration: number }> = [];
+  for (const row of rows) {
+    if (items.length >= 12) break;
+    try {
+      const { abs } = resolveUserPath(user, row.path);
+      const stat = await fs.promises.stat(abs);
+      if (!stat.isFile() || kindOf(row.path) !== "video") continue;
+      if (row.duration > 0 && row.position / row.duration > 0.95) continue;
+      items.push({
+        name: path.basename(abs),
+        path: row.path,
+        isDir: false,
+        size: stat.size,
+        mtime: Math.floor(stat.mtimeMs),
+        kind: "video",
+        position: row.position,
+        duration: row.duration,
+      });
+    } catch {
+      /* file moved or access revoked */
+    }
+  }
+  return items;
+}
+
 export async function GET(req: NextRequest) {
   const user = await apiUser();
   if (!user) return fail("Not signed in", 401);
 
   const fresh = new URL(req.url).searchParams.get("fresh") === "1";
   if (!fresh && cache && Date.now() - cache.at < CACHE_MS) {
-    return NextResponse.json(cache.data);
+    return NextResponse.json({
+      ...(cache.data as object),
+      continueWatching: await continueWatching(user),
+    });
   }
 
   const videos: Item[] = [];
@@ -168,5 +207,8 @@ export async function GET(req: NextRequest) {
   };
 
   cache = { at: Date.now(), data };
-  return NextResponse.json(data);
+  return NextResponse.json({
+    ...data,
+    continueWatching: await continueWatching(user),
+  });
 }
