@@ -219,6 +219,7 @@ export default async function SharedFilePage({
             <a
               className="btn primary"
               href={`/s/${token}/zip${current ? `?p=${encodeURIComponent(current)}` : ""}`}
+              download
             >
               Download folder (.zip)
             </a>
@@ -296,7 +297,7 @@ export default async function SharedFilePage({
           </div>
         )}
         <div className="link-actions">
-          <a className="btn primary" href={download}>
+          <a className="btn primary" href={download} download>
             Download file
           </a>
           {target.parts.length > 0 ? (
