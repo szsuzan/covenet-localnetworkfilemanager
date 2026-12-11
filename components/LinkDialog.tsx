@@ -33,21 +33,30 @@ export default function LinkDialog({
   const [busy, setBusy] = useState(false);
   const [copied, setCopied] = useState(false);
   const [error, setError] = useState("");
+  const [origin, setOrigin] = useState("");
   const [hostNote, setHostNote] = useState("");
 
   useEffect(() => {
-    const host = window.location.hostname.replace(/^\[|\]$/g, "");
+    if (!origin) return;
+    let host = "";
+    try {
+      host = new URL(origin).hostname.replace(/^\[|\]$/g, "");
+    } catch {
+      return;
+    }
     const rawIp = /^\d{1,3}(\.\d{1,3}){3}$/.test(host) || host.includes(":");
     if (host === "localhost" || host === "127.0.0.1" || host === "::1") {
       setHostNote(
-        "This address only works on the server. Open CoveNet through its LAN name or Tailscale name before creating a link.",
+        "This address only works on the server. Set PUBLIC_LINK_ORIGIN or open CoveNet through its LAN or Tailscale name.",
       );
     } else if (rawIp) {
       setHostNote(
-        "This link uses a raw IP address. If the address changes or does not match the certificate, recipients may see a warning and downloads can be blocked. Prefer the CoveNet hostname (sz.local) or the Tailscale name.",
+        "This link uses a raw IP address. If the address changes or does not match the certificate, recipients may see a warning and downloads can be blocked. Set PUBLIC_LINK_ORIGIN to a stable hostname.",
       );
+    } else {
+      setHostNote("");
     }
-  }, []);
+  }, [origin]);
 
   useEffect(() => {
     let cancelled = false;
@@ -56,7 +65,10 @@ export default function LinkDialog({
         const res = await fetch(`/api/links?path=${encodeURIComponent(item.path)}`);
         const data = await res.json().catch(() => ({}));
         if (!res.ok) throw new Error(data.error || "Could not load links");
-        if (!cancelled) setLinks(data.links || []);
+        if (!cancelled) {
+          setLinks(data.links || []);
+          setOrigin(data.origin || "");
+        }
       } catch (loadError) {
         if (!cancelled) {
           setError(loadError instanceof Error ? loadError.message : "Could not load links");
@@ -90,7 +102,10 @@ export default function LinkDialog({
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(data.error || "Could not create link");
-      setCreated(`${window.location.origin}${data.url}`);
+      const absolute = String(data.url || "");
+      setCreated(
+        absolute.startsWith("http") ? absolute : `${window.location.origin}${absolute}`,
+      );
       setCreatedId(Number(data.id) || null);
       setLinks(data.links || []);
     } catch (createError) {
@@ -151,6 +166,12 @@ export default function LinkDialog({
           {hostNote ? (
             <div style={{ color: "var(--warn)", fontSize: 12, lineHeight: 1.5 }}>
               {hostNote}
+            </div>
+          ) : null}
+
+          {origin ? (
+            <div className="muted" style={{ fontSize: 11.5 }}>
+              Links use <strong>{origin}</strong>.
             </div>
           ) : null}
 

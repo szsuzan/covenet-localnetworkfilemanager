@@ -59,7 +59,13 @@ ADMIN_USERNAME=admin
 ADMIN_PASSWORD=change-this-before-first-start
 COOKIE_SECURE=1
 TRUST_PROXY=1
+PUBLIC_LINK_ORIGIN=https://sz.tailfa92e2.ts.net:3000
 ```
+
+`PUBLIC_LINK_ORIGIN` is the stable host used in every temporary link. Use a name
+that resolves for the recipient and matches the certificate (the Tailscale DNS
+name is the usual choice). Links then keep working when the laptop changes
+networks. If unset, links use the hostname you browse with; raw IPs are unstable.
 
 `ADMIN_PASSWORD` is only used when the database has no users. Changing it later
 does not reset an existing admin password.

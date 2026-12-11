@@ -246,6 +246,7 @@ COOKIE_SECURE=1          # Secure __Host- cookie; requires HTTPS
 TRUST_PROXY=1            # Caddy overwrites X-Forwarded-For
 SESSION_IDLE_DAYS=7
 MAX_UPLOAD_GB=200
+PUBLIC_LINK_ORIGIN=https://sz.tailfa92e2.ts.net:3000
 
 TRANSCODE_CONCURRENCY=2
 THUMB_CONCURRENCY_IMAGES=4
@@ -259,6 +260,12 @@ THUMB_RETENTION_DAYS=90
 THUMB_MAX_GB=2
 CLEANUP_INTERVAL_HOURS=6
 ```
+
+`PUBLIC_LINK_ORIGIN` is optional. When set, every temporary link uses this host,
+so links keep working when the laptop changes networks. Use a host that
+resolves from the recipient's device and matches the TLS certificate — for
+example the Tailscale DNS name. Without it, links use the hostname you browse
+with; raw IPs and `localhost` are unstable and warned about in the dialog.
 
 Cleanup runs every 6 hours and on the first page load. Admins can trigger it
 immediately with **Run cleanup**; the admin action also clears the video,
