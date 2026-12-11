@@ -4,6 +4,8 @@ const WINDOW_MS = 15 * 60 * 1000;
 const LOCK_MS = 15 * 60 * 1000;
 const USER_MAX = 10;
 const IP_MAX = 40;
+// Per-account cap regardless of source IP, so rotating IPs cannot guess forever.
+const ACCOUNT_MAX = 30;
 
 type Row = {
   fails: number;
@@ -25,8 +27,9 @@ function blockedSeconds(row: Row | null) {
 
 export function loginBlocked(username: string, ip: string) {
   const account = blockedSeconds(read(`u:${username.toLowerCase()}|${ip}`));
-  if (ip === "local") return account;
-  return Math.max(account, blockedSeconds(read(`i:${ip}`)));
+  const global = blockedSeconds(read(`a:${username.toLowerCase()}`));
+  if (ip === "local") return Math.max(account, global);
+  return Math.max(account, global, blockedSeconds(read(`i:${ip}`)));
 }
 
 export function noteLoginFailure(username: string, ip: string) {
@@ -51,11 +54,12 @@ export function noteLoginFailure(username: string, ip: string) {
   };
 
   apply(`u:${username.toLowerCase()}|${ip}`, USER_MAX);
+  apply(`a:${username.toLowerCase()}`, ACCOUNT_MAX);
   if (ip !== "local") apply(`i:${ip}`, IP_MAX);
 }
 
 export function clearLoginFailures(username: string, ip: string) {
   db()
-    .prepare("DELETE FROM login_throttle WHERE key = ?")
-    .run(`u:${username.toLowerCase()}|${ip}`);
+    .prepare("DELETE FROM login_throttle WHERE key IN (?, ?)")
+    .run(`u:${username.toLowerCase()}|${ip}`, `a:${username.toLowerCase()}`);
 }
