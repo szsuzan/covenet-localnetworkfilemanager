@@ -7,6 +7,7 @@ import { formatBytes, formatDate } from "@/components/format";
 import { KindIcon } from "@/components/icons";
 import PublicCopy from "@/components/PublicCopy";
 import PublicThumb from "@/components/PublicThumb";
+import OpenInBrowser from "@/components/OpenInBrowser";
 import { extension, isInlineSafe, kindOf } from "@/lib/kinds";
 import { resolveLink, type LinkTarget } from "@/lib/links";
 
@@ -154,10 +155,13 @@ function InAppNotice() {
     <div className="link-inapp">
       <strong>Opened in an in-app browser</strong>
       <span>
-        Messenger and other apps often block downloads. Tap the ⋯ menu and choose
-        “Open in browser”, or copy the link into Safari or Chrome.
+        Messenger and other apps often block downloads. Open the link in your
+        default browser, or copy it into Safari or Chrome.
       </span>
-      <PublicCopy />
+      <div className="link-inapp-actions">
+        <OpenInBrowser />
+        <PublicCopy />
+      </div>
     </div>
   );
 }
