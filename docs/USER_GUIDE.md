@@ -120,6 +120,12 @@ devices on the tailnet. If the dialog warns that the link uses a raw IP, ask the
 admin to set `PUBLIC_LINK_ORIGIN` or open CoveNet through the Tailscale name.
 The recipient must be able to resolve that hostname and trust the CoveNet CA.
 
+In-app browsers — Messenger, Instagram, WhatsApp and similar — usually block
+file downloads and ignore download headers. If someone opens a link there,
+CoveNet shows an “Opened in an in-app browser” notice with a **Copy link**
+button. Use the app's ⋯ menu to **Open in browser** (Safari or Chrome), then
+download normally. A website cannot force those apps to download a file.
+
 ## Upload files
 
 Uploads require the **upload** permission on your account. If the Upload button
