@@ -9,6 +9,7 @@ export default function InAppGate() {
   const [dismissed, setDismissed] = useState(false);
   const [android, setAndroid] = useState(false);
   const [intentHref, setIntentHref] = useState("");
+  const [href, setHref] = useState("");
   const [copied, setCopied] = useState(false);
   const [showHelp, setShowHelp] = useState(false);
 
@@ -26,6 +27,7 @@ export default function InAppGate() {
     const scheme = window.location.protocol.replace(":", "") || "https";
     const withoutScheme = url.replace(/^[a-z]+:\/\//i, "");
     setAndroid(/Android/i.test(ua));
+    setHref(url);
     setIntentHref(
       `intent://${withoutScheme}#Intent;scheme=${scheme};action=android.intent.action.VIEW;end`,
     );
@@ -66,10 +68,24 @@ export default function InAppGate() {
 
         <div className="inapp-gate-actions">
           {android ? (
-            <a className="btn primary" href={intentHref} onClick={() => setShowHelp(true)}>
-              Open in browser
+            <a
+              className="btn primary"
+              href={intentHref}
+              onClick={() => setShowHelp(true)}
+            >
+              Open in default browser
             </a>
-          ) : null}
+          ) : (
+            <a
+              className="btn primary"
+              href={href}
+              target="_blank"
+              rel="noopener"
+              onClick={() => setShowHelp(true)}
+            >
+              Open in default browser
+            </a>
+          )}
           <button className="btn" onClick={() => void copy()}>
             {copied ? "Link copied" : "Copy link"}
           </button>
@@ -87,8 +103,9 @@ export default function InAppGate() {
           ) : null
         ) : (
           <p className="inapp-gate-hint">
-            On iPhone or iPad: tap the share or ••• menu, then choose{" "}
-            <strong>Open in Safari</strong>. If that is missing, copy the link
+            {showHelp ? "If no browser opened, tap" : "Tap"} the share or ••• menu,
+            then choose <strong>Open in Safari</strong> or{" "}
+            <strong>Open in Chrome</strong>. If that is missing, copy the link
             and paste it into your browser.
           </p>
         )}
