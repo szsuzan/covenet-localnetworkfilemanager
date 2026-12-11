@@ -26,7 +26,8 @@ expose `/login`, `/api`, `/admin` or the app shell.
 | Login | Generic errors, dummy-hash timing equalisation, persisted throttling (10 per account; 40 per IP via Caddy's overwritten `X-Forwarded-For`), 15-minute lock |
 | Second factor | Optional TOTP (SHA-1, 6 digits, 30 s, ±1 window), QR/secret setup, admin reset |
 | CSRF | SameSite=Lax plus `Origin`/`Sec-Fetch-Site` validation on every mutation |
-| Browser | CSP, nosniff, SAMEORIGIN framing, no-referrer, Permissions-Policy, COOP/CORP, no `X-Powered-By` |
+| Browser | CSP, nosniff, SAMEORIGIN framing, `strict-origin-when-cross-origin` referrer (portfolio attribution), Permissions-Policy, COOP/CORP, no `X-Powered-By` |
+| Analytics | Optional, public hostname only: top-level route, device/OS/UA, sanitized referrer origin, random per-tab session ID. No cookies, tokens, filenames, query strings or fragments; failures are ignored |
 | Files | Canonicalised paths plus realpath checks inside the storage root (symlink escape blocked), chunk and total-size caps |
 | Stored XSS | SVG/HTML/XML/JS/CSS served as `application/octet-stream` with `Content-Disposition: attachment` |
 | Archives | ZIP walker refuses symlinks, so it cannot follow links outside the space |
