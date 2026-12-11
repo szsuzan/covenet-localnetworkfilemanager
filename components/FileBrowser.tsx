@@ -9,6 +9,7 @@ import ConfirmDialog from "./ConfirmDialog";
 import ShareDialog from "./ShareDialog";
 import LinkDialog from "./LinkDialog";
 import ThemeToggle from "./ThemeToggle";
+import Avatar from "./Avatar";
 import PublicHome from "./PublicHome";
 import {
   CameraIcon,
@@ -33,6 +34,7 @@ import {
   StarIcon,
   TrashIcon,
   UploadIcon,
+  UserIcon,
   UsersIcon,
   KeyIcon,
 } from "./icons";
@@ -1306,6 +1308,10 @@ export default function FileBrowser({
             <LinkIcon />
             <span>Links</span>
           </a>
+          <a className="side-link" href="/profile">
+            <UserIcon />
+            <span>Profile</span>
+          </a>
           {user.role === "admin" ? (
             <a className="side-link" href="/admin">
               <UsersIcon />
@@ -1320,9 +1326,9 @@ export default function FileBrowser({
 
         <div className="sidebar-foot">
           <div className="side-user">
-            <span className="avatar">{user.username.slice(0, 1)}</span>
+            <Avatar user={user} />
             <div className="side-user-meta">
-              <strong>{user.username}</strong>
+              <strong>{user.displayName || user.username}</strong>
               <span>{user.role === "admin" ? "Administrator" : "Member"}</span>
             </div>
             <button
@@ -1361,8 +1367,8 @@ export default function FileBrowser({
         ) : null}
         <div className="user-menu" ref={menuRef}>
           <button className="user-chip" onClick={() => setMenuOpen((value) => !value)}>
-            <span className="avatar">{user.username.slice(0, 1)}</span>
-            <span>{user.username}</span>
+            <Avatar user={user} />
+            <span>{user.displayName || user.username}</span>
           </button>
           {menuOpen ? (
             <div className="dropdown">
@@ -1371,6 +1377,9 @@ export default function FileBrowser({
               </a>
               <a href="/links" onClick={() => setMenuOpen(false)}>
                 <LinkIcon /> Links
+              </a>
+              <a href="/profile" onClick={() => setMenuOpen(false)}>
+                <UserIcon /> Profile
               </a>
               <a href="/security" onClick={() => setMenuOpen(false)}>
                 <KeyIcon /> Security

@@ -152,6 +152,12 @@ export const UsersIcon = (p: Props) => (
     <path d="M3 20a6 6 0 0 1 12 0M16 5a3.5 3.5 0 0 1 0 7M18 20a5 5 0 0 0-2-4" />
   </Svg>
 );
+export const UserIcon = (p: Props) => (
+  <Svg {...p}>
+    <circle cx="12" cy="8" r="3.5" />
+    <path d="M5 20a7 7 0 0 1 14 0" />
+  </Svg>
+);
 export const LogoutIcon = (p: Props) => (
   <Svg {...p}>
     <path d="M9 4H6a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h3" />

@@ -17,6 +17,9 @@ CREATE TABLE IF NOT EXISTS users (
   must_change_password INTEGER NOT NULL DEFAULT 0,
   totp_secret TEXT,
   totp_enabled INTEGER NOT NULL DEFAULT 0,
+  display_name TEXT,
+  bio TEXT,
+  avatar_ver INTEGER NOT NULL DEFAULT 0,
   created_at INTEGER NOT NULL
 );
 CREATE TABLE IF NOT EXISTS sessions (
@@ -114,6 +117,9 @@ function open(): DatabaseSync {
   ensureColumn(database, "users", "must_change_password", "INTEGER NOT NULL DEFAULT 0");
   ensureColumn(database, "users", "totp_secret", "TEXT");
   ensureColumn(database, "users", "totp_enabled", "INTEGER NOT NULL DEFAULT 0");
+  ensureColumn(database, "users", "display_name", "TEXT");
+  ensureColumn(database, "users", "bio", "TEXT");
+  ensureColumn(database, "users", "avatar_ver", "INTEGER NOT NULL DEFAULT 0");
   ensureColumn(database, "sessions", "last_seen", "INTEGER NOT NULL DEFAULT 0");
   database.prepare("UPDATE sessions SET last_seen = ? WHERE last_seen = 0").run(Date.now());
 
@@ -176,6 +182,9 @@ export type UserRow = {
   must_change_password: number;
   totp_secret: string | null;
   totp_enabled: number;
+  display_name: string | null;
+  bio: string | null;
+  avatar_ver: number;
   created_at: number;
 };
 
@@ -186,4 +195,7 @@ export type SessionUser = {
   canUpload: boolean;
   mustChangePassword: boolean;
   totpEnabled: boolean;
+  displayName: string | null;
+  bio: string | null;
+  avatarVersion: number;
 };

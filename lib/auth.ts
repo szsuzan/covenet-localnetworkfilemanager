@@ -98,6 +98,9 @@ export function toSessionUser(row: UserRow): SessionUser {
     canUpload: Boolean(row.can_upload),
     mustChangePassword: Boolean(row.must_change_password),
     totpEnabled: Boolean(row.totp_enabled),
+    displayName: row.display_name ?? null,
+    bio: row.bio ?? null,
+    avatarVersion: row.avatar_ver ?? 0,
   };
 }
 
