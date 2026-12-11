@@ -213,23 +213,28 @@ export default async function SharedFilePage({
           {entries.length === 0 ? (
             <p className="muted">This folder is empty.</p>
           ) : (
-            <div className="link-entries">
+            <div className="link-grid">
               {entries.map((entry) => (
-                <a className="link-entry" href={href(token, entry.rel)} key={entry.rel}>
-                  <span className="link-entry-icon">
+                <a className="link-tile" href={href(token, entry.rel)} key={entry.rel}>
+                  <span className="link-tile-thumb">
                     <PublicThumb
                       kind={entry.kind}
                       src={
-                        ["image", "video", "pdf"].includes(entry.kind)
+                        ["image", "video", "pdf", "folder"].includes(entry.kind)
                           ? thumbHref(token, entry.rel.split("/"), entry.mtime)
                           : undefined
                       }
                     />
+                    {entry.kind === "video" ? (
+                      <span className="link-tile-play" aria-hidden="true">
+                        ▶
+                      </span>
+                    ) : null}
                   </span>
-                  <span className="link-entry-name" title={entry.name}>
+                  <span className="link-tile-name" title={entry.name}>
                     {entry.name}
                   </span>
-                  <span className="muted">
+                  <span className="link-tile-meta">
                     {entry.isDir ? "Folder" : formatBytes(entry.size)}
                   </span>
                 </a>

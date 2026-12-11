@@ -1257,53 +1257,72 @@ pre.text-preview {
   margin: 0;
 }
 
-.link-entries {
-  margin: 16px 0;
-  border-top: 1px solid var(--border-soft);
+.link-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(138px, 1fr));
+  gap: 14px 10px;
+  margin: 18px 0;
 }
 
-.link-entry {
+.link-tile {
   display: flex;
-  align-items: center;
-  gap: 10px;
-  padding: 10px 4px;
-  border-bottom: 1px solid var(--border-soft);
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
   color: var(--text);
   text-decoration: none;
 }
 
-.link-entry:hover {
-  background: var(--panel-2);
-}
-
-.link-entry-icon {
+.link-tile-thumb {
+  position: relative;
   display: grid;
   place-items: center;
-  width: 34px;
-  flex: 0 0 34px;
+  aspect-ratio: 1;
+  overflow: hidden;
+  border: 1px solid var(--border-soft);
+  border-radius: 12px;
+  background: var(--thumb-bg);
   color: var(--muted);
 }
 
-.link-entry-thumb {
-  width: 34px;
-  height: 34px;
-  border-radius: 6px;
-  background: var(--thumb-bg);
+.link-thumb {
+  display: block;
+  width: 100%;
+  height: 100%;
   object-fit: cover;
 }
 
-.link-entry-name {
-  flex: 1;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  font-size: 13.5px;
+.link-tile-thumb .kind-icon {
+  width: 48px;
+  height: 48px;
 }
 
-.link-entry .muted {
-  font-size: 11.5px;
+.link-tile-name {
+  overflow: hidden;
+  font-size: 12.5px;
+  font-weight: 600;
+  text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.link-tile-meta {
+  color: var(--muted);
+  font-size: 10.5px;
+}
+
+.link-tile-play {
+  position: absolute;
+  right: 6px;
+  bottom: 6px;
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 999px;
+  background: rgba(0, 0, 0, 0.55);
+  color: #fff;
+  font-size: 10px;
+  backdrop-filter: blur(4px);
 }
 
 .link-actions {
@@ -1435,6 +1454,19 @@ pre.text-preview {
 
   .link-preview-doc {
     height: 60vh;
+  }
+
+  .link-grid {
+    grid-template-columns: repeat(auto-fill, minmax(96px, 1fr));
+    gap: 10px 7px;
+  }
+
+  .link-tile-name {
+    font-size: 11px;
+  }
+
+  .link-tile-meta {
+    display: none;
   }
 
   .link-actions .btn {
