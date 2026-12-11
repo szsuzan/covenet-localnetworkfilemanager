@@ -3,5 +3,5 @@ Description=Back up CoveNet files and database
 
 [Service]
 Type=oneshot
-Environment=BACKUP_DEST=%h/Backups/CoveNet
-ExecStart=%h/cove/scripts/backup.sh
+Environment=BACKUP_DEST=%h/Backups/Cove
+ExecStart=%h/Development/InternalWebSharing/scripts/backup.sh

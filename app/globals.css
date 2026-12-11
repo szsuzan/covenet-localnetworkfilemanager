@@ -1063,7 +1063,10 @@ pre.text-preview {
 }
 
 .modal {
+  display: flex;
+  flex-direction: column;
   width: min(450px, 100%);
+  max-height: calc(100dvh - 40px);
   overflow: hidden;
   border: 1px solid var(--border);
   border-radius: 18px;
@@ -1083,7 +1086,9 @@ pre.text-preview {
 .modal-body {
   display: grid;
   gap: 14px;
+  min-height: 0;
   padding: 19px;
+  overflow-y: auto;
 }
 
 .modal-foot {
@@ -2343,11 +2348,6 @@ html[data-theme="light"] .viewer {
     height: 24px;
     border: 1px solid var(--border-soft);
     background: var(--panel-2);
-  }
-
-  .card-actions .action-favorite,
-  .list-actions .action-favorite {
-    display: none;
   }
 
   .list-head,
@@ -4168,5 +4168,38 @@ html[data-theme="light"] .home-art-tile {
   .list-actions .icon-btn {
     width: 24px;
     height: 24px;
+  }
+}
+
+@media (max-width: 720px) {
+  .toasts {
+    top: 80px;
+    bottom: auto;
+  }
+}
+
+/* Touch tablets have no hover, so never leave actions invisible but tappable. */
+@media (hover: none), (pointer: coarse) {
+  .card-actions {
+    position: static;
+    justify-content: space-between;
+    margin: 0 11px 11px;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    backdrop-filter: none;
+    opacity: 1;
+    transform: none;
+  }
+
+  .card-actions .icon-btn {
+    border: 1px solid var(--border-soft);
+    background: var(--panel-2);
+  }
+
+  .select-box,
+  .list-actions {
+    opacity: 1;
+    transform: none;
   }
 }

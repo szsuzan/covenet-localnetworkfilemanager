@@ -97,7 +97,11 @@ export async function trashThumbSource(user: TrashUser, id: string) {
   const dir = entryDir(id);
   const meta = await readMeta(dir);
   if (!meta || !canSee(meta, user)) throw new Error("Trash entry not found");
-  return { abs: path.join(dir, ITEM), name: meta.name };
+  const item = path.join(dir, ITEM);
+  if ((await fs.promises.lstat(item)).isSymbolicLink()) {
+    throw new Error("Trash entry not found");
+  }
+  return { abs: item, name: meta.name };
 }
 
 export async function listTrash(user: TrashUser): Promise<TrashEntry[]> {
@@ -117,10 +121,11 @@ export async function listTrash(user: TrashUser): Promise<TrashEntry[]> {
     const item = path.join(dir, ITEM);
     let stat: fs.Stats;
     try {
-      stat = await fs.promises.stat(item);
+      stat = await fs.promises.lstat(item);
     } catch {
       continue;
     }
+    if (stat.isSymbolicLink()) continue;
     const size = stat.isDirectory() ? (await pathSize(item)).bytes : stat.size;
     entries.push({
       ...meta,
@@ -162,6 +167,8 @@ export async function emptyTrash() {
   const dirs = await fs.promises.readdir(TRASH_ROOT).catch(() => [] as string[]);
   let removed = 0;
   for (const name of dirs) {
+    // Deleted-account archives are not trash entries; keep them for retention.
+    if (/^\d+_private_/.test(name)) continue;
     try {
       await fs.promises.rm(path.join(TRASH_ROOT, name), {
         recursive: true,
@@ -170,6 +177,25 @@ export async function emptyTrash() {
       removed += 1;
     } catch {
       /* ignore */
+    }
+  }
+  return removed;
+}
+
+/** Remove archived deleted-account folders after the retention period. */
+export async function purgeArchivedUsers(retentionDays: number) {
+  const cutoff = Date.now() - retentionDays * 24 * 60 * 60 * 1000;
+  const dirs = await fs.promises.readdir(TRASH_ROOT).catch(() => [] as string[]);
+  let removed = 0;
+  for (const name of dirs) {
+    if (!/^\d+_private_/.test(name)) continue;
+    const dir = path.join(TRASH_ROOT, name);
+    const stamp = Number(name.split("_")[0]);
+    const stat = await fs.promises.stat(dir).catch(() => null);
+    const at = Number.isFinite(stamp) ? stamp : stat?.mtimeMs ?? Date.now();
+    if (stat && at < cutoff) {
+      await fs.promises.rm(dir, { recursive: true, force: true }).catch(() => {});
+      removed += 1;
     }
   }
   return removed;

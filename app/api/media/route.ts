@@ -1,11 +1,19 @@
 import fs from "node:fs";
 import { NextResponse, type NextRequest } from "next/server";
 import { apiUser, fail } from "@/lib/api";
+import { createLimiter } from "@/lib/limits";
 import { probe } from "@/lib/media";
 import { resolveUserPath } from "@/lib/paths";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
+
+const probeLimit = createLimiter(4);
+const cache = new Map<
+  string,
+  { at: number; info: Awaited<ReturnType<typeof probe>> }
+>();
+const CACHE_MS = 5 * 60 * 1000;
 
 export async function GET(req: NextRequest) {
   const user = await apiUser();
@@ -15,7 +23,17 @@ export async function GET(req: NextRequest) {
     const abs = resolveUserPath(user, rel).abs;
     const stat = await fs.promises.stat(abs);
     if (!stat.isFile()) return fail("Not a file", 400);
-    const info = await probe(abs);
+    const key = `${abs}|${stat.size}|${stat.mtimeMs}`;
+    const hit = cache.get(key);
+    if (hit && Date.now() - hit.at < CACHE_MS) {
+      return NextResponse.json(hit.info);
+    }
+    const info = await probeLimit(() => probe(abs));
+    cache.set(key, { at: Date.now(), info });
+    if (cache.size > 500) {
+      const oldest = cache.keys().next().value;
+      if (oldest) cache.delete(oldest);
+    }
     if (!info) return fail("Could not read media", 415);
     return NextResponse.json(info);
   } catch {

@@ -200,7 +200,7 @@ export default function AdminPanel({ me }: { me: SessionUser }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  async function post(body: Record<string, unknown>) {
+  async function post(body: Record<string, unknown>): Promise<boolean> {
     setBusy(true);
     setError("");
     try {
@@ -213,8 +213,10 @@ export default function AdminPanel({ me }: { me: SessionUser }) {
       if (!res.ok) throw new Error(data.error || "Request failed");
       setUsers(data.users || []);
       void loadStats();
+      return true;
     } catch (requestError) {
       setError(requestError instanceof Error ? requestError.message : "Request failed");
+      return false;
     } finally {
       setBusy(false);
     }
@@ -222,7 +224,8 @@ export default function AdminPanel({ me }: { me: SessionUser }) {
 
   async function createUser(event: React.FormEvent) {
     event.preventDefault();
-    await post({ action: "create", username, password, role, canUpload });
+    const ok = await post({ action: "create", username, password, role, canUpload });
+    if (!ok) return;
     setUsername("");
     setPassword("");
     setRole("user");
@@ -421,6 +424,7 @@ export default function AdminPanel({ me }: { me: SessionUser }) {
                   <div className="field">
                     <label>Password</label>
                     <input
+                      type="password"
                       value={hotspotPassword}
                       onChange={(event) => setHotspotPassword(event.target.value)}
                       minLength={8}
@@ -592,7 +596,7 @@ export default function AdminPanel({ me }: { me: SessionUser }) {
                         <div className="row-actions">
                           <button
                             className="btn small ghost"
-                            disabled={busy}
+                            disabled={busy || user.id === me.id}
                             onClick={() => resetPassword(user)}
                             title="Reset password"
                           >
@@ -600,7 +604,7 @@ export default function AdminPanel({ me }: { me: SessionUser }) {
                           </button>
                           <button
                             className="btn small ghost"
-                            disabled={busy}
+                            disabled={busy || user.id === me.id}
                             onClick={() => void post({ action: "reset2fa", id: user.id })}
                             title="Remove this user's authenticator"
                           >

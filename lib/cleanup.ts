@@ -2,8 +2,9 @@ import fs from "node:fs";
 import path from "node:path";
 import { HLS_ROOT, PREVIEW_ROOT, THUMB_ROOT, UPLOAD_ROOT } from "./paths";
 import { pruneExpiredLinks } from "./links";
+import { db } from "./db";
 import { cancelAllTranscodes } from "./transcode";
-import { purgeExpiredTrash } from "./trash";
+import { purgeArchivedUsers, purgeExpiredTrash } from "./trash";
 import { pathSize } from "./usage";
 
 const HOUR = 60 * 60 * 1000;
@@ -196,7 +197,11 @@ export async function runCleanup(): Promise<CleanupResult> {
     result.freedBytes += uploads.freed;
 
     result.trash = await purgeExpiredTrash(cfg.trashDays);
+    await purgeArchivedUsers(cfg.trashDays);
     pruneExpiredLinks();
+    db()
+      .prepare("DELETE FROM login_throttle WHERE first_at < ?")
+      .run(Date.now() - 24 * HOUR);
 
     const hlsAge = await pruneByAge(HLS_ROOT, cfg.hlsDays * DAY);
     const hlsSize = await pruneBySize(HLS_ROOT, cfg.hlsMaxBytes, true);

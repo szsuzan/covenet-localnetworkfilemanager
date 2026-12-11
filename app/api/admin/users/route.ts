@@ -112,6 +112,7 @@ export async function POST(req: NextRequest) {
     db()
       .prepare("UPDATE users SET totp_secret = NULL, totp_enabled = 0 WHERE id = ?")
       .run(body.id);
+    db().prepare("DELETE FROM sessions WHERE user_id = ?").run(body.id);
     audit(me, "admin.user.reset-2fa", target.username, req);
     return NextResponse.json({ users: listUsers() });
   }

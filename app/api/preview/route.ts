@@ -5,12 +5,14 @@ import { execFile } from "node:child_process";
 import { NextResponse, type NextRequest } from "next/server";
 import { apiUser, fail } from "@/lib/api";
 import { kindOf } from "@/lib/kinds";
+import { imageThumbLimit } from "@/lib/limits";
 import { PREVIEW_ROOT, relPath, resolveUserPath } from "@/lib/paths";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 const CONVERTIBLE = [".heic", ".heif", ".tif", ".tiff"];
+const inflight = new Map<string, Promise<void>>();
 
 function convert(input: string, output: string) {
   return new Promise<void>((resolve, reject) => {
@@ -55,12 +57,24 @@ export async function GET(req: NextRequest) {
   const cached = path.join(PREVIEW_ROOT, `${key}.jpg`);
 
   if (!fs.existsSync(cached)) {
-    const temp = `${cached}.${process.pid}.${Math.random().toString(36).slice(2, 8)}.tmp.jpg`;
+    let job = inflight.get(key);
+    if (!job) {
+      job = (async () => {
+        const temp = `${cached}.${process.pid}.${Math.random().toString(36).slice(2, 8)}.tmp.jpg`;
+        try {
+          await imageThumbLimit(() => convert(abs, temp));
+          fs.renameSync(temp, cached);
+        } catch (error) {
+          fs.rmSync(temp, { force: true });
+          throw error;
+        }
+      })();
+      inflight.set(key, job);
+      void job.finally(() => inflight.delete(key)).catch(() => {});
+    }
     try {
-      await convert(abs, temp);
-      fs.renameSync(temp, cached);
+      await job;
     } catch {
-      fs.rmSync(temp, { force: true });
       return fail("Could not convert this image", 415);
     }
   }

@@ -41,6 +41,7 @@ function TrashThumb({ entry }: { entry: Entry }) {
 }
 
 export default function TrashPanel({ user }: { user: SessionUser }) {
+  const readOnly = !user.canUpload;
   const [items, setItems] = useState<Entry[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -148,7 +149,7 @@ export default function TrashPanel({ user }: { user: SessionUser }) {
 
         {loading ? (
           <div className="player-status">Loading…</div>
-        ) : items.length === 0 ? (
+        ) : items.length === 0 && !error ? (
           <div className="empty">
             <TrashIcon width={34} height={34} />
             <strong>Trash is empty</strong>
@@ -186,14 +187,16 @@ export default function TrashPanel({ user }: { user: SessionUser }) {
                       <div className="row-actions">
                         <button
                           className="btn small"
-                          disabled={busy}
+                          disabled={busy || readOnly}
+                          title={readOnly ? "Your account is read-only" : undefined}
                           onClick={() => void post({ action: "restore", id: entry.id })}
                         >
                           Restore
                         </button>
                         <button
                           className="btn small danger"
-                          disabled={busy}
+                          disabled={busy || readOnly}
+                          title={readOnly ? "Your account is read-only" : undefined}
                           onClick={() => permanentDelete(entry)}
                         >
                           <TrashIcon /> Delete

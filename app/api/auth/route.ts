@@ -30,6 +30,10 @@ export async function GET() {
 
 export async function POST(req: NextRequest) {
   if (!originOk(req)) return fail("Bad origin", 403);
+  const declared = Number(req.headers.get("content-length") || "");
+  if (Number.isFinite(declared) && declared > 64 * 1024) {
+    return fail("Request too large", 413);
+  }
   const body = (await req.json().catch(() => null)) as
     | {
         action?: string;
@@ -47,6 +51,9 @@ export async function POST(req: NextRequest) {
     const password = body.password || "";
     const ip = clientIp(req);
     if (!username || !password) return fail("Username and password required");
+    if (!/^[A-Za-z0-9._-]{1,64}$/.test(username)) {
+      return fail("Invalid username or password", 401);
+    }
 
     const blocked = loginBlocked(username, ip);
     if (blocked) {

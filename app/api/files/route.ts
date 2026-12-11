@@ -15,7 +15,7 @@ import {
   virtualParent,
 } from "@/lib/paths";
 import { receivedShareItems, revokeSharesUnder } from "@/lib/shares";
-import { revokeLinksUnder } from "@/lib/links";
+import { revokeLinksUnder, revokePublicLinks } from "@/lib/links";
 import { moveToTrash } from "@/lib/trash";
 import { audit } from "@/lib/audit";
 
@@ -139,6 +139,7 @@ export async function POST(req: NextRequest) {
   if (!originOk(req)) return fail("Bad origin", 403);
   const user = await apiUser();
   if (!user) return fail("Not signed in", 401);
+  if (!user.canUpload) return fail("Your account is read-only", 403);
 
   const body = (await req.json().catch(() => null)) as
     | { action?: string; path?: string; dir?: string; name?: string; destDir?: string }
@@ -150,9 +151,15 @@ export async function POST(req: NextRequest) {
   const revokePrivateRefs = (virtual: string) => {
     if (!virtual.startsWith("private/")) return;
     const rel = virtual.slice("private/".length);
-    if (!rel) return;
-    revokeSharesUnder(user.id, rel);
-    revokeLinksUnder(user.id, rel);
+    if (rel) {
+      revokeSharesUnder(user.id, rel);
+      revokeLinksUnder(user.id, rel);
+    }
+  };
+  const revokePublicRefs = (virtual: string) => {
+    if (!virtual.startsWith("public/")) return;
+    const rel = virtual.slice("public/".length);
+    if (rel) revokePublicLinks(rel);
   };
 
   try {
@@ -180,6 +187,7 @@ export async function POST(req: NextRequest) {
       }
       await fs.promises.rename(src, dest);
       revokePrivateRefs(virtual);
+      revokePublicRefs(virtual);
       audit(user, "file.rename", `${virtual} -> ${name}`, req);
       return NextResponse.json({
         ok: true,
@@ -209,6 +217,7 @@ export async function POST(req: NextRequest) {
       const dest = uniqueDestination(destDir, path.basename(src));
       await fs.promises.rename(src, dest);
       revokePrivateRefs(virtual);
+      revokePublicRefs(virtual);
       audit(user, "file.move", `${virtual} -> ${destVirtual}`, req);
       return NextResponse.json({
         ok: true,
@@ -221,6 +230,7 @@ export async function POST(req: NextRequest) {
       if (virtual === "public" || virtual === "private") {
         return fail("Cannot copy a space");
       }
+      if (readOnly(virtual)) return fail("Shared folders are read-only", 403);
       const { abs: destDir, virtual: destVirtual } = resolveUserPath(
         user,
         body.destDir,
@@ -256,6 +266,7 @@ export async function POST(req: NextRequest) {
       await fs.promises.lstat(src);
       await moveToTrash(src, virtual, user.id);
       revokePrivateRefs(virtual);
+      revokePublicRefs(virtual);
       audit(user, "file.delete", virtual, req);
       return NextResponse.json({ ok: true });
     }

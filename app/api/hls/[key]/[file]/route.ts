@@ -2,7 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { NextResponse } from "next/server";
 import { apiUser, fail } from "@/lib/api";
-import { hlsDir, isKey } from "@/lib/transcode";
+import { canUseHls, hlsDir, isKey } from "@/lib/transcode";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -11,9 +11,11 @@ export async function GET(
   _req: Request,
   { params }: { params: Promise<{ key: string; file: string }> },
 ) {
-  if (!(await apiUser())) return fail("Not signed in", 401);
+  const user = await apiUser();
+  if (!user) return fail("Not signed in", 401);
   const { key, file } = await params;
   if (!isKey(key)) return fail("Invalid key", 400);
+  if (!canUseHls(key, user)) return fail("Not found", 404);
   if (!/^(index\.m3u8|seg\d{5}\.ts)$/.test(file)) return fail("Invalid file", 400);
 
   const target = path.join(hlsDir(key), file);

@@ -26,6 +26,9 @@ export async function POST(req: NextRequest) {
     | { action?: string; id?: string }
     | null;
   if (!body?.action) return fail("Missing action");
+  if (body.action !== "empty" && !user.canUpload) {
+    return fail("Your account is read-only", 403);
+  }
 
   try {
     if (body.action === "restore") {

@@ -15,7 +15,7 @@ export function audit(
       )
       .run(
         actor.id ?? null,
-        actor.username ?? null,
+        actor.username ? actor.username.slice(0, 64) : null,
         action.slice(0, 80),
         target ? target.slice(0, 300) : null,
         req ? clientIp(req) : null,

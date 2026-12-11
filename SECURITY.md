@@ -1,7 +1,9 @@
 # Security model
 
 CoveNet is designed for a **trusted private LAN** with a small number of known users.
-It is not a public-internet service.
+The app, login and APIs are LAN/Tailscale-only. An optional Cloudflare tunnel may
+expose **only temporary link pages** (`/s/*` and static assets); it must never
+expose `/login`, `/api`, `/admin` or the app shell.
 
 > See [SECURITY_AUDIT.md](SECURITY_AUDIT.md) for the latest test matrix and actions.
 >
@@ -29,7 +31,8 @@ It is not a public-internet service.
 | Stored XSS | SVG/HTML/XML/JS/CSS served as `application/octet-stream` with `Content-Disposition: attachment` |
 | Archives | ZIP walker refuses symlinks, so it cannot follow links outside the space |
 | Authorisation | Every API re-checks the session and per-space access; Private paths map to the owner, while read-only shares are checked against explicit grants |
-| Sharing | Private folders can be shared read-only with selected active users; recipients cannot write or re-share, and owner rename/move/delete revokes the grant |
+| Sharing | Private folders can be shared read-only with selected active users; recipients can stream/preview/download but cannot copy, write or re-share, and owner rename/move/delete revokes the grant |
+| Read-only accounts | `can_upload=0` blocks file mutations, uploads and trash restore/delete at the API and hides the controls |
 | Public links | Temporary bearer links for files and folders, 1 hour to 7 days. Tokens are stored as SHA-256 hashes; paths are re-resolved inside the linked root with traversal and symlink checks. File previews are inline only for a safe extension allowlist (plus MOV video), downloads are forced attachments, and folder listings/ZIPs skip hidden files and symlinks. Thumbnails are generated from resolved targets only. Disabling the owner, renaming/moving/deleting the item or expiry revokes access |
 | Audit | Logins, failures, uploads, deletes/restores, admin changes, password and 2FA events |
 
@@ -89,7 +92,10 @@ It is not a public-internet service.
 - [ ] Restrict SSH to the LAN/Tailscale and use keys
 - [ ] Point `BACKUP_DEST` at an external, ideally encrypted, destination
 - [ ] Keep the OS, Node, ffmpeg and npm dependencies updated (`npm audit`)
-- [ ] Do not expose port 3000 to the internet
+- [ ] Enable UFW as documented; do not expose port 3000 to the internet
+- [ ] If a Cloudflare tunnel is used, restrict ingress to `/s/*`, `/_next/*` and
+      static assets; protect `/login` with Cloudflare Access instead of exposing it
+- [ ] Verify `files/latest` after each backup run and keep one off-disk copy
 - [ ] Review the audit log after adding users or changing roles
 
 ## Reporting

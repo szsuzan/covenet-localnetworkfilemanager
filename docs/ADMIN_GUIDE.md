@@ -24,8 +24,9 @@ The top cards show:
 - Trash size;
 - HLS video cache and thumbnail cache sizes.
 
-Use **Run cleanup** to run the retention jobs immediately. Normal cleanup runs
-every 6 hours and on the first page load.
+Use **Run cleanup** to run the retention jobs immediately. Normal cleanup now
+starts with the server and runs every 6 hours; it no longer waits for a page
+load.
 
 ## Folder sharing is user-managed
 
@@ -62,7 +63,7 @@ Give the password to the user through a safe channel. They can change it in
 |---|---|
 | **Role: Admin** | Can open `/admin`, manage accounts, reset passwords/2FA, delete accounts, run cleanup and control the hotspot |
 | **Role: User** | Can browse Public and their own Private space |
-| **Can upload** | Allows file/folder/camera uploads; turning it off makes the account read-only |
+| **Can upload** | Allows file/folder/camera uploads and file changes; turning it off makes the account read-only (no New folder, Copy, Move, Delete, uploads or trash restore/delete) |
 
 Every admin can change every account; there is no separate "super admin" role.
 
@@ -83,7 +84,9 @@ account's security.
 
 - **Disable** blocks sign-in while keeping the account and files.
 - **Delete** removes the account. Their Public files stay in Public; their
-  Private folder is archived in Trash.
+  Private folder is archived under `data/trash/` as a deleted-account archive.
+  It is intentionally not listed in Trash and **Empty trash does not delete it**;
+  it expires with the normal 30-day trash retention.
 
 Deletion is destructive from the user's perspective. Confirm the username before
 continuing.
@@ -204,3 +207,7 @@ for real backups.
 - [ ] Keep the OS, Node, ffmpeg, ImageMagick and npm packages updated.
 - [ ] Verify backups can be restored, not only that they run.
 - [ ] Apply the UFW rules in [Operations](OPERATIONS.md#firewall) and use SSH key authentication; see [Security](../SECURITY.md).
+- [ ] If a Cloudflare tunnel is used, expose only `/s/*`, `/_next/*` and static
+      assets; protect the app with Cloudflare Access or keep it LAN/Tailscale-only.
+- [ ] Verify `files/latest` after backups; Empty trash does not remove
+      deleted-account archives.

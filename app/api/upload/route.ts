@@ -10,6 +10,7 @@ import {
   UPLOAD_ROOT,
   virtualJoin,
 } from "@/lib/paths";
+import { diskStats } from "@/lib/usage";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -57,8 +58,21 @@ export async function POST(req: NextRequest) {
       if (!Number.isFinite(size) || size < 0) return fail("Invalid file size");
       const maxBytes = (Number(process.env.MAX_UPLOAD_GB) || 200) * 1024 ** 3;
       if (size > maxBytes) return fail("File exceeds the upload size limit", 413);
+      const disk = await diskStats();
+      const reserve = 10 * 1024 ** 3;
+      if (Number.isFinite(disk.free) && disk.free < size + reserve) {
+        return fail("Not enough free disk space for this upload", 507);
+      }
 
       const existing = readMeta(body.id);
+      // IDs are client-generated. Never let another account take over or delete
+      // an in-progress upload.
+      if (existing && existing.userId !== user.id) {
+        return fail("Upload ID is already in use", 409);
+      }
+      if (!existing && fs.existsSync(partPath(body.id))) {
+        return fail("Upload ID is already in use", 409);
+      }
       const same =
         existing &&
         existing.userId === user.id &&
@@ -73,6 +87,9 @@ export async function POST(req: NextRequest) {
           metaPath(body.id),
           JSON.stringify({ dir, name, size, userId: user.id }),
         );
+      }
+      if (!fs.existsSync(partPath(body.id))) {
+        fs.writeFileSync(partPath(body.id), Buffer.alloc(0));
       }
       const offset = fs.existsSync(partPath(body.id))
         ? fs.statSync(partPath(body.id)).size
@@ -119,6 +136,33 @@ export async function POST(req: NextRequest) {
   return fail("Unknown action");
 }
 
+const MAX_CHUNK = 32 * 1024 * 1024;
+
+/** Read a chunk without buffering an unbounded body first. */
+async function readChunk(req: NextRequest): Promise<Buffer | null> {
+  const declared = Number(req.headers.get("content-length") || "");
+  if (Number.isFinite(declared) && declared > MAX_CHUNK) return null;
+  if (!req.body) return Buffer.alloc(0);
+  const reader = req.body.getReader();
+  const parts: Uint8Array[] = [];
+  let total = 0;
+  try {
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      total += value.byteLength;
+      if (total > MAX_CHUNK) {
+        await reader.cancel().catch(() => {});
+        return null;
+      }
+      parts.push(value);
+    }
+  } finally {
+    reader.releaseLock();
+  }
+  return Buffer.concat(parts.map((part) => Buffer.from(part)));
+}
+
 export async function PUT(req: NextRequest) {
   if (!originOk(req)) return fail("Bad origin", 403);
   const user = await apiUser();
@@ -138,9 +182,9 @@ export async function PUT(req: NextRequest) {
     return NextResponse.json({ offset: current, error: "Offset mismatch" }, { status: 409 });
   }
 
-  const chunk = Buffer.from(await req.arrayBuffer());
+  const chunk = await readChunk(req);
+  if (!chunk) return fail("Chunk too large", 413);
   if (chunk.length === 0) return NextResponse.json({ offset: current });
-  if (chunk.length > 32 * 1024 * 1024) return fail("Chunk too large", 413);
   if (current + chunk.length > meta.size) return fail("Chunk exceeds declared size");
 
   const handle = await fs.promises.open(part, "a");
