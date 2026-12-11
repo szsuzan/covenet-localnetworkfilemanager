@@ -33,6 +33,21 @@ export default function LinkDialog({
   const [busy, setBusy] = useState(false);
   const [copied, setCopied] = useState(false);
   const [error, setError] = useState("");
+  const [hostNote, setHostNote] = useState("");
+
+  useEffect(() => {
+    const host = window.location.hostname.replace(/^\[|\]$/g, "");
+    const rawIp = /^\d{1,3}(\.\d{1,3}){3}$/.test(host) || host.includes(":");
+    if (host === "localhost" || host === "127.0.0.1" || host === "::1") {
+      setHostNote(
+        "This address only works on the server. Open CoveNet through its LAN name or Tailscale name before creating a link.",
+      );
+    } else if (rawIp) {
+      setHostNote(
+        "This link uses a raw IP address. If the address changes or does not match the certificate, recipients may see a warning and downloads can be blocked. Prefer the CoveNet hostname (sz.local) or the Tailscale name.",
+      );
+    }
+  }, []);
 
   useEffect(() => {
     let cancelled = false;
@@ -132,6 +147,12 @@ export default function LinkDialog({
             Anyone with the link can {item.isDir ? "browse and download" : "view and download"}{" "}
             <strong>{item.name}</strong> until it expires. No sign-in is needed.
           </div>
+
+          {hostNote ? (
+            <div style={{ color: "var(--warn)", fontSize: 12, lineHeight: 1.5 }}>
+              {hostNote}
+            </div>
+          ) : null}
 
           <div className="link-create">
             <select

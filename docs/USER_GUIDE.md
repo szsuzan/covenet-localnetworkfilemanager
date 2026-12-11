@@ -113,6 +113,13 @@ way.
 “Public” here means anyone who can reach the server — the LAN, the hotspot or
 Tailscale. It does not expose CoveNet to the internet by itself.
 
+Create the link from the address the recipient will use. `sz.local` works on the
+LAN when the CoveNet CA is installed; the Tailscale name works for devices on
+your tailnet. Links created from a raw IP or a temporary public IPv6 address can
+stop working when the address changes, and a certificate mismatch can make the
+browser block downloads. If a recipient cannot download, ask them to open the
+link through the same hostname you used and make sure the CoveNet CA is trusted.
+
 ## Upload files
 
 Uploads require the **upload** permission on your account. If the Upload button
