@@ -1405,6 +1405,24 @@ pre.text-preview {
   align-self: flex-start;
 }
 
+.link-inapp-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 8px;
+}
+
+.link-open-browser {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.link-open-browser .muted {
+  font-size: 11px;
+  line-height: 1.4;
+}
+
 @media (max-width: 720px) {
   .link-page {
     padding: 12px;

@@ -122,9 +122,14 @@ The recipient must be able to resolve that hostname and trust the CoveNet CA.
 
 In-app browsers — Messenger, Instagram, WhatsApp and similar — usually block
 file downloads and ignore download headers. If someone opens a link there,
-CoveNet shows an “Opened in an in-app browser” notice with a **Copy link**
-button. Use the app's ⋯ menu to **Open in browser** (Safari or Chrome), then
-download normally. A website cannot force those apps to download a file.
+CoveNet shows an “Opened in an in-app browser” notice with **Open in browser**
+and **Copy link** buttons.
+
+On Android, **Open in browser** asks the system to open the link in the default
+browser; whether that is allowed is controlled by the host app. On iOS there is
+no web API that can switch from an in-app browser to Safari, so use the app’s
+⋯ menu → **Open in browser**, or copy the link and paste it into Safari/Chrome.
+A website cannot force those apps to download a file or leave their browser.
 
 ## Upload files
 
