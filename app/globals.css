@@ -1009,13 +1009,6 @@ button {
   right: 20px;
 }
 
-.player-box {
-  display: grid;
-  width: min(1200px, 100%);
-  gap: 10px;
-  place-items: center;
-}
-
 .player-status {
   display: grid;
   gap: 10px;
@@ -1024,15 +1017,6 @@ button {
   color: var(--muted);
   font-size: 13.5px;
   text-align: center;
-}
-
-.spinner {
-  width: 30px;
-  height: 30px;
-  border: 3px solid var(--accent-soft);
-  border-top-color: var(--accent);
-  border-radius: 50%;
-  animation: spin 0.8s linear infinite;
 }
 
 @keyframes spin {
@@ -1290,11 +1274,6 @@ pre.text-preview {
 
 .link-card .muted {
   font-size: 12.5px;
-}
-
-.link-download {
-  width: 100%;
-  margin-top: 16px;
 }
 
 .link-hint {
@@ -1882,13 +1861,6 @@ pre.text-preview {
 }
 
 /* fallback for the old wrapper */
-.login-wrap {
-  display: grid;
-  min-height: 100vh;
-  place-items: center;
-  padding: 24px;
-}
-
 /* ---------- user menu ---------- */
 .user-menu {
   position: relative;

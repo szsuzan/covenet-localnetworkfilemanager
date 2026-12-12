@@ -47,13 +47,13 @@ function publicPath(originalPath: string) {
   return originalPath === "public" || originalPath.startsWith("public/");
 }
 
-export function canSee(meta: TrashMeta, user: TrashUser) {
+function canSee(meta: TrashMeta, user: TrashUser) {
   if (publicPath(meta.originalPath)) return true;
   return meta.originalPath.startsWith("private/") && meta.ownerId === user.id;
 }
 
 /** Permanent deletion: admin, or whoever created the item. */
-export function canDeleteTrash(meta: TrashMeta, user: TrashUser & { role: string }) {
+function canDeleteTrash(meta: TrashMeta, user: TrashUser & { role: string }) {
   if (user.role === "admin") return true;
   return (meta.creatorId ?? meta.ownerId) === user.id;
 }

@@ -73,7 +73,7 @@ export function ownerFromMap(map: Map<string, number>, rel: string): number | nu
   return null;
 }
 
-export function ownerOf(rel: string): number | null {
+function ownerOf(rel: string): number | null {
   return ownerFromMap(ownershipMap(), rel);
 }
 
