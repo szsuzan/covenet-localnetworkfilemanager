@@ -32,6 +32,9 @@ are not test files.
    - Confirm the login and file pages make no outbound analytics requests.
 
 2. **Network and origin exposure**
+   - Cove runs as **systemd user units**. Use
+     `systemctl --user status cloudflared-cove.service fileshare.service cove-caddy.service`.
+     Do not use system-level `systemctl status` for these.
    - Confirm DNS is proxied (`server: cloudflare`, `cf-ray`).
    - Confirm `cloudflared` tunnel config points only to `127.0.0.1:3100` and
      that no other public ingress exists.
