@@ -5,7 +5,7 @@ import { spawn } from "node:child_process";
 import { transcodeConcurrency } from "./limits";
 import { HLS_ROOT, resolveUserPath } from "./paths";
 
-export const HLS_ACCESS_ROOT = path.join(HLS_ROOT, "access");
+const HLS_ACCESS_ROOT = path.join(HLS_ROOT, "access");
 
 export function hlsKey(rel: string, stat: fs.Stats, start = 0) {
   return crypto

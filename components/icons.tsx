@@ -39,26 +39,26 @@ export const VideoIcon = (p: Props) => (
     <path d="m10 9 5 3-5 3Z" />
   </Svg>
 );
-export const AudioIcon = (p: Props) => (
+const AudioIcon = (p: Props) => (
   <Svg {...p}>
     <path d="M9 18V6l10-2v12" />
     <circle cx="6.5" cy="18" r="2.5" />
     <circle cx="16.5" cy="16" r="2.5" />
   </Svg>
 );
-export const PdfIcon = (p: Props) => (
+const PdfIcon = (p: Props) => (
   <Svg {...p}>
     <path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9Z" />
     <path d="M14 3v6h6" />
   </Svg>
 );
-export const ArchiveIcon = (p: Props) => (
+const ArchiveIcon = (p: Props) => (
   <Svg {...p}>
     <path d="M4 7h16v13a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2Z" />
     <path d="M2 3h20v4H2zM10 12h4" />
   </Svg>
 );
-export const FileIcon = (p: Props) => (
+const FileIcon = (p: Props) => (
   <Svg {...p}>
     <path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9Z" />
     <path d="M14 3v6h6" />

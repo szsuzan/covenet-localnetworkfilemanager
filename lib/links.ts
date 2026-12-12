@@ -5,7 +5,7 @@ import { db } from "./db";
 import { resolveUserPath } from "./paths";
 
 /** Expiries offered in the UI, in hours. */
-export const LINK_HOURS = [1, 24, 168] as const;
+const LINK_HOURS = [1, 24, 168] as const;
 const MAX_ACTIVE = 50;
 
 export type LinkUser = { id: number; username: string };

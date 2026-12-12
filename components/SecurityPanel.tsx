@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import type { SessionUser } from "./types";
-import { CloseIcon, LogoutIcon, StarIcon } from "./icons";
+import { LogoutIcon, StarIcon } from "./icons";
 import PageShell from "./PageShell";
 
 type Setup = { secret: string; otpauth: string; qr: string };

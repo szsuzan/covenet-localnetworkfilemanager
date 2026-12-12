@@ -90,7 +90,7 @@ export function revokeAllSessions(userId: number) {
   db().prepare("DELETE FROM sessions WHERE user_id = ?").run(userId);
 }
 
-export function toSessionUser(row: UserRow): SessionUser {
+function toSessionUser(row: UserRow): SessionUser {
   return {
     id: row.id,
     username: row.username,

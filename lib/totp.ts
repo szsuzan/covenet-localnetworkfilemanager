@@ -2,7 +2,7 @@ import crypto from "node:crypto";
 
 const ALPHABET = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
 
-export function base32Encode(buffer: Buffer) {
+function base32Encode(buffer: Buffer) {
   let bits = 0;
   let value = 0;
   let output = "";
@@ -18,7 +18,7 @@ export function base32Encode(buffer: Buffer) {
   return output;
 }
 
-export function base32Decode(input: string) {
+function base32Decode(input: string) {
   const clean = input.replace(/=+$/, "").toUpperCase();
   let bits = 0;
   let value = 0;

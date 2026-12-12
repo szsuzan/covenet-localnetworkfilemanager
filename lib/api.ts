@@ -45,7 +45,3 @@ export function safeError(error: unknown, fallback = "Operation failed") {
   }
   return message;
 }
-
-export function safeStat(stat: { size: number }) {
-  return stat.size;
-}
