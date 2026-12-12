@@ -7,7 +7,7 @@ const csp = [
   "img-src 'self' data: blob:",
   "media-src 'self' blob:",
   "font-src 'self'",
-  "connect-src 'self' https://example.com",
+  "connect-src 'self'",
   "worker-src 'self' blob:",
   "frame-src 'self'",
   "object-src 'none'",
