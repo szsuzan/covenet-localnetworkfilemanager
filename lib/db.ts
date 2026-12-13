@@ -117,10 +117,18 @@ CREATE TABLE IF NOT EXISTS album_items (
   album_id INTEGER NOT NULL,
   path TEXT NOT NULL,
   added_at INTEGER NOT NULL,
+  owner_id INTEGER,
   PRIMARY KEY (album_id, path),
   FOREIGN KEY (album_id) REFERENCES albums(id) ON DELETE CASCADE
 );
 CREATE INDEX IF NOT EXISTS album_items_album ON album_items(album_id);
+CREATE TABLE IF NOT EXISTS album_shares (
+  album_id INTEGER NOT NULL,
+  user_id INTEGER NOT NULL,
+  can_upload INTEGER NOT NULL DEFAULT 0,
+  PRIMARY KEY (album_id, user_id),
+  FOREIGN KEY (album_id) REFERENCES albums(id) ON DELETE CASCADE
+);
 CREATE TABLE IF NOT EXISTS media_edits (
   path TEXT PRIMARY KEY,
   rotate INTEGER NOT NULL DEFAULT 0,
@@ -163,6 +171,7 @@ function open(): DatabaseSync {
   ensureColumn(database, "users", "display_name", "TEXT");
   ensureColumn(database, "users", "bio", "TEXT");
   ensureColumn(database, "users", "avatar_ver", "INTEGER NOT NULL DEFAULT 0");
+  ensureColumn(database, "album_items", "owner_id", "INTEGER");
   ensureColumn(database, "sessions", "last_seen", "INTEGER NOT NULL DEFAULT 0");
   database.prepare("UPDATE sessions SET last_seen = ? WHERE last_seen = 0").run(Date.now());
 

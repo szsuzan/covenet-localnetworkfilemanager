@@ -412,18 +412,20 @@ export default function PhotoViewer({
               <PlayIcon />
             </button>
           ) : null}
-          <button
-            className="photo-icon-btn"
-            onClick={() => {
-              setEditsOpen((value) => !value);
-              setDraft(recipe ?? NO_EDITS);
-              showUi();
-            }}
-            title="Adjust photo"
-            aria-label="Adjust photo"
-          >
-            <EditIcon />
-          </button>
+          {!current.path.startsWith("album/") ? (
+            <button
+              className="photo-icon-btn"
+              onClick={() => {
+                setEditsOpen((value) => !value);
+                setDraft(recipe ?? NO_EDITS);
+                showUi();
+              }}
+              title="Adjust photo"
+              aria-label="Adjust photo"
+            >
+              <EditIcon />
+            </button>
+          ) : null}
           <button
             className="photo-icon-btn"
             onClick={() => void toggleMeta()}

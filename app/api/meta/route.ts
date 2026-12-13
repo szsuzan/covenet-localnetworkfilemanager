@@ -1,8 +1,9 @@
 import fs from "node:fs";
 import { NextResponse, type NextRequest } from "next/server";
 import { apiUser, fail } from "@/lib/api";
+import { resolveMediaPath } from "@/lib/albums";
 import { kindOf } from "@/lib/kinds";
-import { resolveUserPath, relPath } from "@/lib/paths";
+import { relPath } from "@/lib/paths";
 import { getMediaMeta } from "@/lib/mediaMeta";
 
 export const runtime = "nodejs";
@@ -14,7 +15,7 @@ export async function GET(req: NextRequest) {
 
   const rel = new URL(req.url).searchParams.get("path") || "";
   try {
-    const { abs } = resolveUserPath(user, rel);
+    const { abs } = resolveMediaPath(user, rel);
     const stat = await fs.promises.stat(abs);
     if (!stat.isFile()) return fail("Not a file", 400);
     const kind = kindOf(abs);

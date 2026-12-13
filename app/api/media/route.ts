@@ -1,9 +1,9 @@
 import fs from "node:fs";
 import { NextResponse, type NextRequest } from "next/server";
 import { apiUser, fail } from "@/lib/api";
+import { resolveMediaPath } from "@/lib/albums";
 import { createLimiter } from "@/lib/limits";
 import { probe } from "@/lib/media";
-import { resolveUserPath } from "@/lib/paths";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -20,7 +20,7 @@ export async function GET(req: NextRequest) {
   if (!user) return fail("Not signed in", 401);
   const rel = new URL(req.url).searchParams.get("path") || "";
   try {
-    const abs = resolveUserPath(user, rel).abs;
+    const abs = resolveMediaPath(user, rel).abs;
     const stat = await fs.promises.stat(abs);
     if (!stat.isFile()) return fail("Not a file", 400);
     const key = `${abs}|${stat.size}|${stat.mtimeMs}`;

@@ -4,9 +4,10 @@ import path from "node:path";
 import { execFile } from "node:child_process";
 import { NextResponse, type NextRequest } from "next/server";
 import { apiUser, fail } from "@/lib/api";
+import { resolveMediaPath } from "@/lib/albums";
 import { kindOf } from "@/lib/kinds";
 import { imageThumbLimit } from "@/lib/limits";
-import { PREVIEW_ROOT, relPath, resolveUserPath } from "@/lib/paths";
+import { PREVIEW_ROOT, relPath } from "@/lib/paths";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -32,7 +33,7 @@ export async function GET(req: NextRequest) {
   const rel = new URL(req.url).searchParams.get("path") || "";
   let abs: string;
   try {
-    abs = resolveUserPath(user, rel).abs;
+    abs = resolveMediaPath(user, rel).abs;
   } catch {
     return fail("Invalid path", 400);
   }

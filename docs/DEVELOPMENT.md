@@ -190,7 +190,11 @@ copies hash in the background; renames/moves follow the path and deletes remove
 the row. The Admin duplicate report scans uncached files in 8-second batches.
 
 `albums` and `album_items` store virtual photo/video collections; items point at
-the same files and are never copied. The PWA manifest lives at
+the same files and are never copied. `album_items.owner_id` records who added an
+item so members can add from their own spaces. `album_shares` grants read-only or
+upload access per user. Album media uses `album/<albumId>/<rowid>` paths;
+`resolveMediaPath()` checks album membership in stream/thumb/preview/media/HLS
+and resolves the item creator's original path. The PWA manifest lives at
 `app/manifest.ts`, the network-only service worker at `public/sw.js`, and
 `app/share/route.ts` receives Android share-target uploads into `Private/Shared`.
 

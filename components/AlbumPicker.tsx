@@ -4,7 +4,14 @@ import { useEffect, useState } from "react";
 import type { Item } from "./types";
 import { CloseIcon, PlusIcon } from "./icons";
 
-type Album = { id: number; name: string; count: number };
+type Album = {
+  id: number;
+  name: string;
+  count: number;
+  owner: string;
+  owned: boolean;
+  canUpload: boolean;
+};
 
 export default function AlbumPicker({
   items,
@@ -102,10 +109,12 @@ export default function AlbumPicker({
               <button
                 className="btn small"
                 key={album.id}
-                disabled={busy}
+                disabled={busy || !album.canUpload}
+                title={album.canUpload ? undefined : "Read-only shared album"}
                 onClick={() => void addTo(album)}
               >
                 {album.name} <span className="muted">({album.count})</span>
+                {album.owned ? "" : ` · ${album.owner}`}
               </button>
             ))}
             {albums.length === 0 ? (

@@ -12,7 +12,13 @@ type Album = {
   createdAt: number;
   count: number;
   covers: string[];
+  owner: string;
+  owned: boolean;
+  canUpload: boolean;
 };
+
+type ShareUser = { id: number; username: string };
+type ShareRow = { userId: number; canUpload: boolean };
 
 export default function AlbumsPanel() {
   const [albums, setAlbums] = useState<Album[]>([]);
@@ -23,6 +29,11 @@ export default function AlbumsPanel() {
   const [openId, setOpenId] = useState<number | null>(null);
   const [items, setItems] = useState<Item[]>([]);
   const [selected, setSelected] = useState<Item | null>(null);
+  const [shareAlbum, setShareAlbum] = useState<Album | null>(null);
+  const [shareUsers, setShareUsers] = useState<ShareUser[]>([]);
+  const [shareSelected, setShareSelected] = useState<Set<number>>(new Set());
+  const [shareUpload, setShareUpload] = useState(false);
+  const [shareBusy, setShareBusy] = useState(false);
 
   async function load() {
     try {
@@ -111,6 +122,48 @@ export default function AlbumsPanel() {
     }
   }
 
+  async function openShare(album: Album) {
+    setShareAlbum(album);
+    setError("");
+    try {
+      const res = await fetch(`/api/albums?share=${album.id}`);
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || "Could not load album sharing");
+      setShareUsers(data.users || []);
+      const rows = (data.shares || []) as ShareRow[];
+      setShareSelected(new Set(rows.map((row) => row.userId)));
+      setShareUpload(rows.some((row) => row.canUpload));
+    } catch (shareError) {
+      setError(shareError instanceof Error ? shareError.message : "Could not load sharing");
+    }
+  }
+
+  async function saveShare() {
+    if (!shareAlbum) return;
+    setShareBusy(true);
+    setError("");
+    try {
+      const res = await fetch("/api/albums", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: "share",
+          id: shareAlbum.id,
+          userIds: Array.from(shareSelected),
+          canUpload: shareUpload,
+        }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || "Could not update sharing");
+      setAlbums(data.albums || []);
+      setShareAlbum(null);
+    } catch (shareError) {
+      setError(shareError instanceof Error ? shareError.message : "Could not update sharing");
+    } finally {
+      setShareBusy(false);
+    }
+  }
+
   const open = albums.find((album) => album.id === openId) ?? null;
 
   return (
@@ -125,6 +178,11 @@ export default function AlbumsPanel() {
           <span className="pill">{albums.length} album(s)</span>
         )}
         <span className="grow" />
+        {open?.owned ? (
+          <button className="btn small" onClick={() => void openShare(open)}>
+            Share album
+          </button>
+        ) : null}
         {open ? (
           <button className="btn small danger" onClick={() => void removeAlbum(open)}>
             <TrashIcon /> Delete album
@@ -225,6 +283,7 @@ export default function AlbumsPanel() {
                       <div className="album-name">{album.name}</div>
                       <div className="album-meta">
                         {album.count} item{album.count === 1 ? "" : "s"}
+                        {album.owned ? "" : ` · ${album.owner}`}
                       </div>
                     </div>
                   </button>
@@ -242,6 +301,60 @@ export default function AlbumsPanel() {
           onClose={() => setSelected(null)}
           onSelect={setSelected}
         />
+      ) : null}
+
+      {shareAlbum ? (
+        <div
+          className="modal-backdrop"
+          onMouseDown={(event) => event.target === event.currentTarget && setShareAlbum(null)}
+        >
+          <div className="modal" role="dialog" aria-modal="true" aria-label="Share album">
+            <div className="modal-head">Share “{shareAlbum.name}”</div>
+            <div className="modal-body">
+              <div className="share-users">
+                {shareUsers.map((entry) => (
+                  <label className="share-user" key={entry.id}>
+                    <input
+                      type="checkbox"
+                      checked={shareSelected.has(entry.id)}
+                      onChange={(event) => {
+                        setShareSelected((current) => {
+                          const next = new Set(current);
+                          if (event.target.checked) next.add(entry.id);
+                          else next.delete(entry.id);
+                          return next;
+                        });
+                      }}
+                    />
+                    <span>{entry.username}</span>
+                  </label>
+                ))}
+                {shareUsers.length === 0 ? (
+                  <div className="muted" style={{ fontSize: 12 }}>
+                    No other active accounts.
+                  </div>
+                ) : null}
+              </div>
+              <label className="check">
+                <input
+                  type="checkbox"
+                  checked={shareUpload}
+                  onChange={(event) => setShareUpload(event.target.checked)}
+                />
+                Allow members to add their own photos/videos
+              </label>
+              {error ? <div className="form-error">{error}</div> : null}
+            </div>
+            <div className="modal-foot">
+              <button className="btn ghost" onClick={() => setShareAlbum(null)} disabled={shareBusy}>
+                Cancel
+              </button>
+              <button className="btn primary" onClick={() => void saveShare()} disabled={shareBusy}>
+                {shareBusy ? "Saving…" : "Save sharing"}
+              </button>
+            </div>
+          </div>
+        </div>
       ) : null}
     </div>
   );

@@ -1,6 +1,7 @@
 import path from "node:path";
 import { NextResponse, type NextRequest } from "next/server";
 import { apiUser, fail } from "@/lib/api";
+import { resolveMediaPath } from "@/lib/albums";
 import { kindOf } from "@/lib/kinds";
 import { resolveUserPath } from "@/lib/paths";
 import { readSubtitle, sidecarSubs } from "@/lib/subs";
@@ -18,7 +19,7 @@ export async function GET(req: NextRequest) {
   if (!rel || kindOf(rel) !== "video") return fail("Not found", 404);
 
   try {
-    const { abs } = resolveUserPath(user, rel);
+    const { abs } = resolveMediaPath(user, rel);
     const tracks = await sidecarSubs(abs);
 
     if (!sub) {

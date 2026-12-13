@@ -40,6 +40,7 @@ session and file authorization for every request.
 | Sharing | Private folders can be shared read-only with selected active users; recipients can stream/preview/download but cannot copy, write or re-share, and owner rename/move/delete revokes the grant |
 | Read-only accounts | `can_upload=0` blocks file mutations, uploads and trash restore/delete at the API and hides the controls |
 | Public links | 256-bit bearer links for files and folders, 1 hour to 7 days. Tokens are stored as SHA-256 hashes; paths are re-resolved inside the linked root with traversal and symlink checks. File previews are inline only for a safe extension allowlist (plus MOV video), downloads are forced attachments, and folder listings/ZIPs skip hidden files and symlinks. Pages are `no-store` and `noindex`; disabling the owner, renaming/moving/deleting the item or expiry revokes access |
+| Albums | Virtual collections with per-user owner/member access. Album media paths re-check membership and resolve the item creator's original path; removing an item never deletes the file |
 | Audit | Logins, failures, uploads, deletes/restores, admin changes, password and 2FA events |
 
 ## Residual risks (accepted)

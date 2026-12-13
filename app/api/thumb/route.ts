@@ -3,7 +3,7 @@ import path from "node:path";
 import { NextResponse, type NextRequest } from "next/server";
 import { apiUser, fail } from "@/lib/api";
 import { kindOf } from "@/lib/kinds";
-import { resolveUserPath } from "@/lib/paths";
+import { resolveMediaPath } from "@/lib/albums";
 import { trashThumbSource } from "@/lib/trash";
 import { ensureThumb, findCover, thumbWidth } from "@/lib/thumbs";
 
@@ -30,7 +30,7 @@ export async function GET(req: NextRequest) {
   } else {
     const rel = params.get("path") || "";
     try {
-      abs = resolveUserPath(user, rel).abs;
+      abs = resolveMediaPath(user, rel).abs;
     } catch {
       return fail("Invalid path", 400);
     }

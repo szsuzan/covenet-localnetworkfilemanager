@@ -3,8 +3,8 @@ import path from "node:path";
 import { Readable } from "node:stream";
 import { type NextRequest } from "next/server";
 import { apiUser, fail } from "@/lib/api";
+import { resolveMediaPath } from "@/lib/albums";
 import { isInlineSafe, mimeOf } from "@/lib/kinds";
-import { resolveUserPath } from "@/lib/paths";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -23,7 +23,7 @@ async function handler(req: NextRequest, head: boolean) {
   const download = params.get("download") === "1";
   let abs: string;
   try {
-    abs = resolveUserPath(user, rel).abs;
+    abs = resolveMediaPath(user, rel).abs;
   } catch {
     return fail("Invalid path", 400);
   }

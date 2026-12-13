@@ -1,7 +1,7 @@
 import fs from "node:fs";
-import path from "node:path";
 import { NextResponse, type NextRequest } from "next/server";
 import { apiUser, fail, originOk, safeError } from "@/lib/api";
+import { albumAccess, resolveAlbumMedia } from "@/lib/albums";
 import { db } from "@/lib/db";
 import { kindOf } from "@/lib/kinds";
 import { resolveUserPath } from "@/lib/paths";
@@ -9,64 +9,104 @@ import { resolveUserPath } from "@/lib/paths";
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
-type AlbumRow = { id: number; owner_id: number; name: string; created_at: number };
-type AlbumItem = { path: string; added_at: number };
-
-function owned(userId: number, id: number) {
-  return db()
-    .prepare("SELECT * FROM albums WHERE id = ? AND owner_id = ?")
-    .get(id, userId) as AlbumRow | undefined;
-}
+type AlbumRow = {
+  id: number;
+  name: string;
+  createdAt: number;
+  owner: string;
+  owned: number;
+  canUpload: number;
+};
 
 function listAlbums(userId: number) {
   const albums = db()
-    .prepare("SELECT id, name, created_at AS createdAt FROM albums WHERE owner_id = ? ORDER BY created_at DESC")
-    .all(userId) as Array<{ id: number; name: string; createdAt: number }>;
+    .prepare(
+      `SELECT a.id, a.name, a.created_at AS createdAt, u.username AS owner,
+              CASE WHEN a.owner_id = ? THEN 1 ELSE 0 END AS owned,
+              CASE WHEN a.owner_id = ? THEN 1 ELSE COALESCE(s.can_upload, 0) END AS canUpload
+       FROM albums a
+       JOIN users u ON u.id = a.owner_id
+       LEFT JOIN album_shares s ON s.album_id = a.id AND s.user_id = ?
+       WHERE a.owner_id = ? OR s.user_id = ?
+       ORDER BY a.created_at DESC`,
+    )
+    .all(userId, userId, userId, userId, userId) as AlbumRow[];
   const count = db().prepare("SELECT COUNT(*) AS c FROM album_items WHERE album_id = ?");
-  const covers = db()
-    .prepare("SELECT path FROM album_items WHERE album_id = ? ORDER BY added_at DESC LIMIT 4");
+  const covers = db().prepare(
+    "SELECT rowid AS id FROM album_items WHERE album_id = ? ORDER BY added_at DESC LIMIT 4",
+  );
   return albums.map((album) => ({
     ...album,
+    owned: Boolean(album.owned),
+    canUpload: Boolean(album.canUpload),
     count: (count.get(album.id) as { c: number }).c,
-    covers: (covers.all(album.id) as Array<{ path: string }>).map((row) => row.path),
+    covers: (covers.all(album.id) as Array<{ id: number }>).map(
+      (row) => `album/${album.id}/${row.id}`,
+    ),
   }));
 }
 
-function albumItems(user: { id: number; username: string }, id: number) {
+function albumItems(
+  user: { id: number; username: string },
+  albumId: number,
+) {
   const rows = db()
-    .prepare("SELECT path, added_at FROM album_items WHERE album_id = ? ORDER BY added_at DESC")
-    .all(id) as AlbumItem[];
+    .prepare("SELECT rowid AS id FROM album_items WHERE album_id = ? ORDER BY added_at DESC")
+    .all(albumId) as Array<{ id: number }>;
   const items = [];
   for (const row of rows) {
     try {
-      const { abs } = resolveUserPath(user, row.path);
-      const stat = fs.statSync(abs);
-      if (!stat.isFile()) continue;
-      const kind = kindOf(abs);
+      const media = resolveAlbumMedia(user, `album/${albumId}/${row.id}`);
+      const kind = kindOf(media.name);
       if (kind !== "image" && kind !== "video") continue;
       items.push({
-        name: path.basename(abs),
-        path: row.path,
+        name: media.name,
+        path: media.virtual,
         isDir: false,
-        size: stat.size,
-        mtime: Math.floor(stat.mtimeMs),
+        size: media.stat.size,
+        mtime: Math.floor(media.stat.mtimeMs),
         kind,
       });
     } catch {
-      /* access lost or file removed */
+      /* file removed or owner disabled */
     }
   }
   return items;
 }
 
+function shareState(userId: number, albumId: number) {
+  const users = db()
+    .prepare(
+      "SELECT id, username FROM users WHERE disabled = 0 AND id <> ? ORDER BY username",
+    )
+    .all(userId) as Array<{ id: number; username: string }>;
+  const shares = db()
+    .prepare("SELECT user_id AS userId, can_upload AS canUpload FROM album_shares WHERE album_id = ?")
+    .all(albumId) as Array<{ userId: number; canUpload: number }>;
+  return {
+    users,
+    shares: shares.map((share) => ({ ...share, canUpload: Boolean(share.canUpload) })),
+  };
+}
+
 export async function GET(req: NextRequest) {
   const user = await apiUser();
   if (!user) return fail("Not signed in", 401);
-  const id = Number(new URL(req.url).searchParams.get("id"));
+  const params = new URL(req.url).searchParams;
+  const id = Number(params.get("id"));
+  const share = Number(params.get("share"));
+
+  if (Number.isInteger(share) && share > 0) {
+    const access = albumAccess(user, share);
+    if (!access || access.album.owner_id !== user.id) return fail("Album not found", 404);
+    return NextResponse.json({ ...shareState(user.id, share), albums: listAlbums(user.id) });
+  }
+
   if (Number.isInteger(id) && id > 0) {
-    if (!owned(user.id, id)) return fail("Album not found", 404);
+    if (!albumAccess(user, id)) return fail("Album not found", 404);
     return NextResponse.json({ albums: listAlbums(user.id), items: albumItems(user, id) });
   }
+
   return NextResponse.json({ albums: listAlbums(user.id) });
 }
 
@@ -76,7 +116,15 @@ export async function POST(req: NextRequest) {
   if (!user) return fail("Not signed in", 401);
 
   const body = (await req.json().catch(() => null)) as
-    | { action?: string; id?: number; name?: string; path?: string; paths?: string[] }
+    | {
+        action?: string;
+        id?: number;
+        name?: string;
+        path?: string;
+        paths?: string[];
+        userIds?: number[];
+        canUpload?: boolean;
+      }
     | null;
   if (!body?.action) return fail("Missing action");
 
@@ -90,23 +138,22 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ albums: listAlbums(user.id), id: Number(info.lastInsertRowid) });
     }
 
+    const id = Number(body.id);
+    if (!Number.isInteger(id) || id <= 0) return fail("Album not found", 404);
+    const access = albumAccess(user, id);
+    if (!access) return fail("Album not found", 404);
+
     if (body.action === "delete") {
-      const id = Number(body.id);
-      if (!Number.isInteger(id) || !owned(user.id, id)) {
-        return fail("Album not found", 404);
-      }
+      if (access.album.owner_id !== user.id) return fail("Album not found", 404);
       db().prepare("DELETE FROM albums WHERE id = ?").run(id);
       return NextResponse.json({ albums: listAlbums(user.id) });
     }
 
     if (body.action === "add") {
-      const id = Number(body.id);
-      if (!Number.isInteger(id) || !owned(user.id, id)) {
-        return fail("Album not found", 404);
-      }
+      if (!access.canUpload) return fail("Album is read-only", 403);
       const paths = (body.paths || []).slice(0, 100);
       const insert = db().prepare(
-        "INSERT OR IGNORE INTO album_items (album_id, path, added_at) VALUES (?, ?, ?)",
+        "INSERT OR IGNORE INTO album_items (album_id, path, added_at, owner_id) VALUES (?, ?, ?, ?)",
       );
       let added = 0;
       for (const rel of paths) {
@@ -115,7 +162,7 @@ export async function POST(req: NextRequest) {
           const stat = fs.statSync(abs);
           const kind = kindOf(abs);
           if (!stat.isFile() || (kind !== "image" && kind !== "video")) continue;
-          insert.run(id, rel, Date.now());
+          insert.run(id, rel, Date.now(), user.id);
           added += 1;
         } catch {
           /* skip inaccessible items */
@@ -125,14 +172,41 @@ export async function POST(req: NextRequest) {
     }
 
     if (body.action === "remove") {
-      const id = Number(body.id);
-      if (!Number.isInteger(id) || !owned(user.id, id) || !body.path) {
-        return fail("Album not found", 404);
+      if (!body.path) return fail("Missing path");
+      const match = /^album\/(\d+)\/(\d+)$/.exec(body.path);
+      const rowId = match ? Number(match[2]) : 0;
+      if (rowId) {
+        const item = db()
+          .prepare("SELECT owner_id FROM album_items WHERE rowid = ? AND album_id = ?")
+          .get(rowId, id) as { owner_id: number | null } | undefined;
+        if (!item) return fail("Item not found", 404);
+        if (access.album.owner_id !== user.id && item.owner_id !== user.id) {
+          return fail("Not allowed", 403);
+        }
+        db().prepare("DELETE FROM album_items WHERE rowid = ? AND album_id = ?").run(rowId, id);
+      } else {
+        db()
+          .prepare("DELETE FROM album_items WHERE album_id = ? AND path = ?")
+          .run(id, body.path);
       }
-      db()
-        .prepare("DELETE FROM album_items WHERE album_id = ? AND path = ?")
-        .run(id, body.path);
       return NextResponse.json({ albums: listAlbums(user.id) });
+    }
+
+    if (body.action === "share") {
+      if (access.album.owner_id !== user.id) return fail("Album not found", 404);
+      const userIds = Array.isArray(body.userIds) ? body.userIds : [];
+      const valid = db()
+        .prepare("SELECT id FROM users WHERE disabled = 0 AND id <> ?")
+        .all(user.id) as Array<{ id: number }>;
+      const allowed = new Set(valid.map((row) => row.id));
+      const target = userIds.filter((value) => Number.isInteger(value) && allowed.has(value));
+      const database = db();
+      database.prepare("DELETE FROM album_shares WHERE album_id = ?").run(id);
+      const insert = database.prepare(
+        "INSERT INTO album_shares (album_id, user_id, can_upload) VALUES (?, ?, ?)",
+      );
+      for (const userId of target) insert.run(id, userId, body.canUpload ? 1 : 0);
+      return NextResponse.json({ ...shareState(user.id, id), albums: listAlbums(user.id) });
     }
 
     return fail("Unknown action");

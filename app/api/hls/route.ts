@@ -1,7 +1,8 @@
 import fs from "node:fs";
 import { NextResponse, type NextRequest } from "next/server";
 import { apiUser, fail, originOk } from "@/lib/api";
-import { relPath, resolveUserPath } from "@/lib/paths";
+import { resolveMediaPath } from "@/lib/albums";
+import { relPath } from "@/lib/paths";
 import { cancelTranscode, canUseHls, grantHlsAccess, hlsKey, isKey, startTranscode } from "@/lib/transcode";
 
 export const runtime = "nodejs";
@@ -18,7 +19,7 @@ export async function POST(req: NextRequest) {
   const rel = body?.path || "";
   const start = Math.max(0, Math.floor(Number(body?.start) || 0));
   try {
-    const { abs, virtual } = resolveUserPath(user, rel);
+    const { abs, virtual } = resolveMediaPath(user, rel);
     const stat = await fs.promises.stat(abs);
     if (!stat.isFile()) return fail("Not a file", 400);
     const key = hlsKey(relPath(abs), stat, start);

@@ -84,6 +84,10 @@ then select photos/videos in Files and choose **Add to album**. Removing an item
 from an album leaves the original file untouched; deleting an album never deletes
 files.
 
+Album owners can press **Share album**, choose users and optionally allow them to
+add their own photos/videos. Shared albums appear with the owner’s name; a
+read-only shared album cannot be added to.
+
 ### Install and share from a phone
 
 CoveNet is installable as a PWA from a supported browser. On Android, the
