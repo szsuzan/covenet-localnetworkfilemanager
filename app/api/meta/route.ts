@@ -2,7 +2,7 @@ import fs from "node:fs";
 import { NextResponse, type NextRequest } from "next/server";
 import { apiUser, fail } from "@/lib/api";
 import { kindOf } from "@/lib/kinds";
-import { resolveUserPath } from "@/lib/paths";
+import { resolveUserPath, relPath } from "@/lib/paths";
 import { getMediaMeta } from "@/lib/mediaMeta";
 
 export const runtime = "nodejs";
@@ -19,7 +19,7 @@ export async function GET(req: NextRequest) {
     if (!stat.isFile()) return fail("Not a file", 400);
     const kind = kindOf(abs);
     if (kind !== "image" && kind !== "video") return fail("No metadata", 400);
-    return NextResponse.json(await getMediaMeta(rel, abs, stat));
+    return NextResponse.json(await getMediaMeta(relPath(abs), abs, stat));
   } catch {
     return fail("Not found", 404);
   }

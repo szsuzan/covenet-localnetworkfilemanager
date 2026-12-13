@@ -106,6 +106,21 @@ CREATE TABLE IF NOT EXISTS file_hashes (
   updated_at INTEGER NOT NULL
 );
 CREATE INDEX IF NOT EXISTS file_hashes_hash ON file_hashes(hash);
+CREATE TABLE IF NOT EXISTS albums (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  owner_id INTEGER NOT NULL,
+  name TEXT NOT NULL,
+  created_at INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS albums_owner ON albums(owner_id);
+CREATE TABLE IF NOT EXISTS album_items (
+  album_id INTEGER NOT NULL,
+  path TEXT NOT NULL,
+  added_at INTEGER NOT NULL,
+  PRIMARY KEY (album_id, path),
+  FOREIGN KEY (album_id) REFERENCES albums(id) ON DELETE CASCADE
+);
+CREATE INDEX IF NOT EXISTS album_items_album ON album_items(album_id);
 `;
 
 const globalForDb = globalThis as unknown as { __coveDb?: DatabaseSync };

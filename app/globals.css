@@ -2334,6 +2334,71 @@ pre.text-preview {
   overflow-wrap: anywhere;
 }
 
+.album-create {
+  display: flex;
+  gap: 8px;
+  margin: 4px 0 18px;
+}
+
+.album-create input {
+  flex: 1;
+  min-width: 0;
+  height: 38px;
+  padding: 0 12px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--bg-soft);
+  color: var(--text);
+  outline: none;
+}
+
+.album-wrap {
+  min-width: 0;
+}
+
+.album-wrap .album-card {
+  width: 100%;
+}
+
+.album-item {
+  position: relative;
+  min-width: 0;
+}
+
+.album-remove {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  z-index: 3;
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  border-radius: 50%;
+  background: var(--glass);
+  color: #fff;
+  font-size: 17px;
+  line-height: 1;
+  cursor: pointer;
+  backdrop-filter: blur(8px);
+}
+
+.album-remove:hover {
+  background: var(--danger);
+}
+
+.album-pick-list {
+  display: grid;
+  gap: 6px;
+  max-height: 240px;
+  overflow: auto;
+}
+
+.album-pick-list .btn {
+  justify-content: flex-start;
+}
+
 .check {
   display: flex;
   align-items: center;

@@ -9,6 +9,7 @@ import {
   isHidden,
   PRIVATE_ROOT,
   PUBLIC_ROOT,
+  relPath,
   resolveUserPath,
   uniqueDestination,
   virtualJoin,
@@ -210,8 +211,8 @@ export async function POST(req: NextRequest) {
       await fs.promises.rename(src, dest);
       const next = virtualJoin(virtualParent(virtual), name);
       moveOwner(virtual, next, user.id);
-      moveMediaMeta(virtual, next);
-      moveHashes(virtual, next);
+      moveMediaMeta(relPath(src), relPath(dest));
+      moveHashes(relPath(src), relPath(dest));
       revokePrivateRefs(virtual);
       revokePublicRefs(virtual);
       audit(user, "file.rename", `${virtual} -> ${name}`, req);
@@ -244,8 +245,8 @@ export async function POST(req: NextRequest) {
       await fs.promises.rename(src, dest);
       const movedPath = virtualJoin(destVirtual, path.basename(dest));
       moveOwner(virtual, movedPath, user.id);
-      moveMediaMeta(virtual, movedPath);
-      moveHashes(virtual, movedPath);
+      moveMediaMeta(relPath(src), relPath(dest));
+      moveHashes(relPath(src), relPath(dest));
       revokePrivateRefs(virtual);
       revokePublicRefs(virtual);
       audit(user, "file.move", `${virtual} -> ${destVirtual}`, req);
@@ -283,7 +284,7 @@ export async function POST(req: NextRequest) {
       const copiedPath = virtualJoin(destVirtual, path.basename(dest));
       recordOwner(copiedPath, user.id);
       const copiedStat = await fs.promises.stat(dest);
-      void recordHash(copiedPath, dest, copiedStat).catch(() => {});
+      void recordHash(relPath(dest), dest, copiedStat).catch(() => {});
       audit(user, "file.copy", `${virtual} -> ${destVirtual}`, req);
       return NextResponse.json({
         ok: true,
@@ -306,8 +307,8 @@ export async function POST(req: NextRequest) {
       await fs.promises.lstat(src);
       await moveToTrash(src, virtual, user.id, creatorId);
       forgetOwner(virtual);
-      forgetMediaMeta(virtual);
-      forgetHashes(virtual);
+      forgetMediaMeta(relPath(src));
+      forgetHashes(relPath(src));
       revokePrivateRefs(virtual);
       revokePublicRefs(virtual);
       audit(user, "file.delete", virtual, req);

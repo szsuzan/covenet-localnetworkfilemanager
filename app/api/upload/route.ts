@@ -5,6 +5,7 @@ import { apiUser, fail, originOk, safeError } from "@/lib/api";
 import { audit } from "@/lib/audit";
 import {
   assertName,
+  relPath,
   resolveUserPath,
   uniqueDestination,
   UPLOAD_ROOT,
@@ -134,10 +135,10 @@ export async function POST(req: NextRequest) {
       }
       if (kind === "image" || kind === "video") {
         // Populate EXIF/creation time so the timeline does not decode every file.
-        void getMediaMeta(virtual, dest, finalStat).catch(() => {});
+        void getMediaMeta(relPath(dest), dest, finalStat).catch(() => {});
       }
       // Hash in the background for duplicate detection.
-      void recordHash(virtual, dest, finalStat).catch(() => {});
+      void recordHash(relPath(dest), dest, finalStat).catch(() => {});
       audit(user, "file.upload", virtual, req);
       return NextResponse.json({ path: virtual });
     } catch (error) {

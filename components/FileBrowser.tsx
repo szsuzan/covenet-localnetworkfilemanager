@@ -10,6 +10,7 @@ import ShareDialog from "./ShareDialog";
 import LinkDialog from "./LinkDialog";
 import ThemeToggle from "./ThemeToggle";
 import Avatar from "./Avatar";
+import AlbumPicker from "./AlbumPicker";
 import { thumbSrc, thumbSrcSet } from "./thumb";
 import PublicHome from "./PublicHome";
 import {
@@ -237,6 +238,7 @@ export default function FileBrowser({
   const [searchSince, setSearchSince] = useState(0);
   const [searchRefresh, setSearchRefresh] = useState(0);
   const [viewer, setViewer] = useState<Item | null>(null);
+  const [albumOpen, setAlbumOpen] = useState(false);
   const [shareTarget, setShareTarget] = useState<Item | null>(null);
   const [linkTarget, setLinkTarget] = useState<Item | null>(null);
   const [tasks, setTasks] = useState<Task[]>([]);
@@ -926,7 +928,7 @@ export default function FileBrowser({
       const target = event.target as HTMLElement | null;
       const tag = target?.tagName;
       const typing = tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT";
-      const overlayOpen = Boolean(dialog || confirm || linkTarget || shareTarget);
+      const overlayOpen = Boolean(dialog || confirm || linkTarget || shareTarget || albumOpen);
       if (event.key === "/" && !typing && !viewer && !overlayOpen) {
         event.preventDefault();
         searchInput.current?.focus();
@@ -968,7 +970,7 @@ export default function FileBrowser({
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [displayed, viewer, dialog, confirm, selected, inShared, clipboard, user.canUpload, linkTarget, shareTarget]);
+  }, [displayed, viewer, dialog, confirm, selected, inShared, clipboard, user.canUpload, linkTarget, shareTarget, albumOpen]);
 
   async function bulkDelete() {
     if (inShared || !user.canUpload || selected.size === 0) return;
@@ -1294,6 +1296,10 @@ export default function FileBrowser({
             <ImageIcon />
             <span>Timeline</span>
           </a>
+          <a className="side-link" href="/albums">
+            <ImageIcon />
+            <span>Albums</span>
+          </a>
           <button
             className={`side-link ${mode === "favorites" ? "active" : ""}`}
             onClick={() => switchMode("favorites")}
@@ -1406,6 +1412,9 @@ export default function FileBrowser({
               </a>
               <a href="/timeline" onClick={() => setMenuOpen(false)}>
                 <ImageIcon /> Timeline
+              </a>
+              <a href="/albums" onClick={() => setMenuOpen(false)}>
+                <ImageIcon /> Albums
               </a>
               <a href="/profile" onClick={() => setMenuOpen(false)}>
                 <UserIcon /> Profile
@@ -1635,6 +1644,11 @@ export default function FileBrowser({
             <button className="btn small" onClick={downloadSelected}>
               <DownloadIcon /> Download ZIP
             </button>
+            {selectedItems.some((item) => item.kind === "image" || item.kind === "video") ? (
+              <button className="btn small" onClick={() => setAlbumOpen(true)}>
+                <ImageIcon /> Add to album
+              </button>
+            ) : null}
             {!inShared && user.canUpload ? (
               <button className="btn small" onClick={copySelected} title="Copy (Ctrl+C)">
                 <CopyIcon /> Copy
@@ -2025,6 +2039,13 @@ export default function FileBrowser({
           item={shareTarget}
           onClose={() => setShareTarget(null)}
           onSaved={() => void refreshCurrent()}
+        />
+      ) : null}
+
+      {albumOpen ? (
+        <AlbumPicker
+          items={selectedItems.filter((item) => item.kind === "image" || item.kind === "video")}
+          onClose={() => setAlbumOpen(false)}
         />
       ) : null}
 

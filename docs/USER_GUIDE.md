@@ -77,6 +77,19 @@ the camera recorded. Use the month chips to jump, scroll through the days, and
 look for **On this day** at the top. Files without a capture date fall back to
 their modified date; the first load may say it is still reading older photos.
 
+### Albums
+
+**Albums** are collections that do not copy files. Create one on the Albums page,
+then select photos/videos in Files and choose **Add to album**. Removing an item
+from an album leaves the original file untouched; deleting an album never deletes
+files.
+
+### Install and share from a phone
+
+CoveNet is installable as a PWA from a supported browser. On Android, the
+installed app can receive shared photos/videos; they are saved under
+`Private/Shared`. iOS does not support web share targets.
+
 ## Public and Private spaces
 
 - **Public** is shared with every signed-in account. Anyone who can upload can

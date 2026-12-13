@@ -4,7 +4,7 @@ import { NextResponse, type NextRequest } from "next/server";
 import { apiUser, fail } from "@/lib/api";
 import { db } from "@/lib/db";
 import { kindOf } from "@/lib/kinds";
-import { isHidden, PRIVATE_ROOT, PUBLIC_ROOT, virtualJoin, type SpaceUser } from "@/lib/paths";
+import { isHidden, PRIVATE_ROOT, PUBLIC_ROOT, relPath, virtualJoin, type SpaceUser } from "@/lib/paths";
 import { cachedMediaMeta, getMediaMeta } from "@/lib/mediaMeta";
 
 export const runtime = "nodejs";
@@ -106,10 +106,10 @@ export async function GET(req: NextRequest) {
   let indexing = false;
   const items: Item[] = [];
   for (const file of files) {
-    let meta = cachedMediaMeta(file.rel);
+    let meta = cachedMediaMeta(relPath(file.abs));
     if (!meta) {
       if (Date.now() - started < BUDGET_MS) {
-        meta = await getMediaMeta(file.rel, file.abs, file.stat);
+        meta = await getMediaMeta(relPath(file.abs), file.abs, file.stat);
       } else {
         indexing = true;
       }

@@ -24,6 +24,7 @@ import {
 export type ShellSection =
   | "files"
   | "timeline"
+  | "albums"
   | "recent"
   | "favorites"
   | "trash"
@@ -97,6 +98,10 @@ export default function PageShell({
           <a className={`side-link ${active === "timeline" ? "active" : ""}`} href="/timeline">
             <ImageIcon />
             <span>Timeline</span>
+          </a>
+          <a className={`side-link ${active === "albums" ? "active" : ""}`} href="/albums">
+            <ImageIcon />
+            <span>Albums</span>
           </a>
           <a
             className={`side-link ${active === "favorites" ? "active" : ""}`}
@@ -197,6 +202,9 @@ export default function PageShell({
                 </a>
                 <a href="/timeline" onClick={() => setMenuOpen(false)}>
                   <ImageIcon /> Timeline
+                </a>
+                <a href="/albums" onClick={() => setMenuOpen(false)}>
+                  <ImageIcon /> Albums
                 </a>
                 <a href="/security" onClick={() => setMenuOpen(false)}>
                   <KeyIcon /> Security

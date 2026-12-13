@@ -49,7 +49,7 @@ against the live service.
 
 ```
 app/
-  page.tsx, files/, login/, admin/, security/, trash/, links/, profile/, timeline/   pages
+  page.tsx, files/, login/, admin/, security/, trash/, links/, profile/, timeline/, albums/   pages
   api/auth/          login, logout, password, 2FA
   api/files/         list, create, rename, move, copy, delete
   api/upload/        chunked uploads
@@ -62,7 +62,9 @@ app/
   api/trash/, favorites/, recent/, watch/, search/, home/
   api/timeline/      EXIF capture-date timeline (Public + Private + shared)
   api/meta/          EXIF/video metadata for the details panel
+  api/albums/        virtual photo/video albums
   api/admin/duplicates   SHA-256 duplicate report and scan
+app/share/           PWA share-target upload (Android)
   api/shares/        read-only Private folder grants
   api/links/         expiring public file links, list/revoke all own links
   api/profile/       display name, bio, avatar
@@ -74,6 +76,9 @@ components/
   ShareDialog.tsx    choose users for a Private folder
   LinkDialog.tsx     create/revoke temporary links, QR code
   LinksPanel.tsx     all active links for the signed-in user
+  TimelinePanel.tsx  EXIF timeline and On this day
+  AlbumsPanel.tsx    virtual photo/video albums
+  AlbumPicker.tsx    add selected files to an album
   ProfilePanel.tsx   editable profile + avatar upload
   Avatar.tsx         avatar or initial fallback
   InAppGate.tsx      blocking “open in browser” gate for in-app WebViews
@@ -180,6 +185,11 @@ eagerly.
 `file_hashes` stores the SHA-256, size and mtime per virtual path. Uploads and
 copies hash in the background; renames/moves follow the path and deletes remove
 the row. The Admin duplicate report scans uncached files in 8-second batches.
+
+`albums` and `album_items` store virtual photo/video collections; items point at
+the same files and are never copied. The PWA manifest lives at
+`app/manifest.ts`, the network-only service worker at `public/sw.js`, and
+`app/share/route.ts` receives Android share-target uploads into `Private/Shared`.
 
 Temporary links store the owner and virtual path plus an expiry; the token itself
 is never stored. Expired rows are removed by the cleanup job.

@@ -2,7 +2,7 @@ import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { db } from "./db";
-import { isHidden, PRIVATE_ROOT, PUBLIC_ROOT, virtualJoin } from "./paths";
+import { isHidden, PRIVATE_ROOT, PUBLIC_ROOT, relPath, virtualJoin } from "./paths";
 
 const SCAN_BUDGET_MS = 8000;
 const SCAN_MAX_FILES = 40;
@@ -142,7 +142,7 @@ export async function scanHashes() {
         continue;
       }
       if (!entry.isFile()) continue;
-      const rel = virtualJoin(node.virtual, entry.name);
+      const rel = relPath(full);
       let stat: fs.Stats;
       try {
         stat = await fs.promises.stat(full);
