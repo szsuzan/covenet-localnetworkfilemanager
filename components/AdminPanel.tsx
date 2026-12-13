@@ -48,6 +48,19 @@ type Hotspot = {
   error?: string;
 };
 
+type DuplicateGroup = {
+  hash: string;
+  size: number;
+  paths: string[];
+};
+
+type Duplicates = {
+  groups: DuplicateGroup[];
+  hashed: number;
+  scanned?: number;
+  pending?: number;
+};
+
 export default function AdminPanel({ me }: { me: SessionUser }) {
   const [users, setUsers] = useState<AdminUser[]>([]);
   const [stats, setStats] = useState<Stats | null>(null);
@@ -63,6 +76,9 @@ export default function AdminPanel({ me }: { me: SessionUser }) {
   const [hotspotSsid, setHotspotSsid] = useState("CoveNet");
   const [hotspotPassword, setHotspotPassword] = useState("");
   const [localAdmin, setLocalAdmin] = useState(false);
+  const [dupes, setDupes] = useState<Duplicates | null>(null);
+  const [dupesBusy, setDupesBusy] = useState(false);
+  const [dupesError, setDupesError] = useState("");
 
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
@@ -168,6 +184,32 @@ export default function AdminPanel({ me }: { me: SessionUser }) {
       if (res.ok) setAudit(data.items || []);
     } catch {
       /* audit is optional */
+    }
+    try {
+      const res = await fetch("/api/admin/duplicates");
+      const data = await res.json().catch(() => ({}));
+      if (res.ok) setDupes(data);
+    } catch {
+      /* duplicate report is optional */
+    }
+  }
+
+  async function scanDuplicates() {
+    setDupesBusy(true);
+    setDupesError("");
+    try {
+      const res = await fetch("/api/admin/duplicates", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "scan" }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || "Scan failed");
+      setDupes(data);
+    } catch (scanError) {
+      setDupesError(scanError instanceof Error ? scanError.message : "Scan failed");
+    } finally {
+      setDupesBusy(false);
     }
   }
 
@@ -303,6 +345,57 @@ export default function AdminPanel({ me }: { me: SessionUser }) {
             </div>
           </div>
         ) : null}
+
+        <div className="panel" style={{ marginBottom: 20 }}>
+          <div className="panel-head">
+            Duplicate files
+            <span className="grow" />
+            <button
+              className="btn small"
+              onClick={() => void scanDuplicates()}
+              disabled={dupesBusy}
+            >
+              {dupesBusy ? "Scanning…" : "Scan for duplicates"}
+            </button>
+          </div>
+          <div style={{ padding: "14px 16px" }}>
+            <p className="form-hint" style={{ marginTop: 0 }}>
+              Finds identical files across Public and every Private space by SHA-256.
+              Hashing runs in short batches; repeat the scan until it reports no pending files.
+            </p>
+            {dupesError ? <div className="form-error">{dupesError}</div> : null}
+            {dupes ? (
+              <>
+                <div className="muted" style={{ fontSize: 12 }}>
+                  {dupes.hashed} file(s) hashed ·{" "}
+                  {dupes.groups.length} duplicate group(s)
+                  {dupes.scanned ? ` · scanned ${dupes.scanned} now` : ""}
+                  {dupes.pending ? ` · ${dupes.pending} still pending` : ""}
+                </div>
+                {dupes.groups.length > 0 ? (
+                  <div className="dup-groups">
+                    {dupes.groups.map((group) => (
+                      <div className="dup-group" key={group.hash}>
+                        <strong>
+                          {formatBytes(group.size)} × {group.paths.length}
+                        </strong>
+                        <ul>
+                          {group.paths.map((entry) => (
+                            <li key={entry}>{entry}</li>
+                          ))}
+                        </ul>
+                      </div>
+                    ))}
+                  </div>
+                ) : (
+                  <div className="muted" style={{ fontSize: 12, marginTop: 6 }}>
+                    No duplicates found among hashed files yet.
+                  </div>
+                )}
+              </>
+            ) : null}
+          </div>
+        </div>
 
         <div className="panel" style={{ marginBottom: 20 }}>
           <div className="panel-head">

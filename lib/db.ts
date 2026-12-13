@@ -98,6 +98,14 @@ CREATE TABLE IF NOT EXISTS media_meta (
   updated_at INTEGER NOT NULL
 );
 CREATE INDEX IF NOT EXISTS media_meta_taken ON media_meta(taken_at);
+CREATE TABLE IF NOT EXISTS file_hashes (
+  path TEXT PRIMARY KEY,
+  size INTEGER NOT NULL,
+  mtime INTEGER NOT NULL,
+  hash TEXT NOT NULL,
+  updated_at INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS file_hashes_hash ON file_hashes(hash);
 `;
 
 const globalForDb = globalThis as unknown as { __coveDb?: DatabaseSync };

@@ -62,6 +62,7 @@ app/
   api/trash/, favorites/, recent/, watch/, search/, home/
   api/timeline/      EXIF capture-date timeline (Public + Private + shared)
   api/meta/          EXIF/video metadata for the details panel
+  api/admin/duplicates   SHA-256 duplicate report and scan
   api/shares/        read-only Private folder grants
   api/links/         expiring public file links, list/revoke all own links
   api/profile/       display name, bio, avatar
@@ -86,6 +87,7 @@ lib/
   auth.ts, security.ts, loginGuard.ts, totp.ts, audit.ts
   paths.ts           Public/Private/Shared paths + traversal/symlink guard
   mediaMeta.ts       EXIF/video capture date, camera and dimensions cache
+  hashes.ts          SHA-256 duplicate detection and scan
   owners.ts          Public file/folder ownership for owner-or-admin deletion
   shares.ts          share grants, recipients, revocation
   links.ts           temporary link tokens, expiry, folder path resolution
@@ -174,6 +176,10 @@ are read with `exifr` (buffer input, supports HEIC when EXIF is present); videos
 use ffprobe `creation_time`. Timeline requests use a 9-second extraction budget
 and return `indexing: true` until all files are cached; uploads populate the row
 eagerly.
+
+`file_hashes` stores the SHA-256, size and mtime per virtual path. Uploads and
+copies hash in the background; renames/moves follow the path and deletes remove
+the row. The Admin duplicate report scans uncached files in 8-second batches.
 
 Temporary links store the owner and virtual path plus an expiry; the token itself
 is never stored. Expired rows are removed by the cleanup job.

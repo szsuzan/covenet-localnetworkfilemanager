@@ -13,6 +13,7 @@ import {
 import { kindOf } from "@/lib/kinds";
 import { ensureThumb } from "@/lib/thumbs";
 import { getMediaMeta } from "@/lib/mediaMeta";
+import { recordHash } from "@/lib/hashes";
 import { diskStats } from "@/lib/usage";
 import { recordOwner } from "@/lib/owners";
 
@@ -135,6 +136,8 @@ export async function POST(req: NextRequest) {
         // Populate EXIF/creation time so the timeline does not decode every file.
         void getMediaMeta(virtual, dest, finalStat).catch(() => {});
       }
+      // Hash in the background for duplicate detection.
+      void recordHash(virtual, dest, finalStat).catch(() => {});
       audit(user, "file.upload", virtual, req);
       return NextResponse.json({ path: virtual });
     } catch (error) {

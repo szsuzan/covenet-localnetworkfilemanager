@@ -202,6 +202,14 @@ completely. Caches are rebuilt on demand.
 
 Changing retention values requires editing `.env.local` and restarting the app.
 
+## Duplicate files
+
+The Admin page has a **Duplicate files** panel. Hashing runs in short batches over
+Public and every Private space; press **Scan for duplicates** until no files are
+pending. Groups show the common size and every path. Hashing happens
+automatically after uploads and follows renames/moves; deleting a file removes
+its record.
+
 ## Storage and backups
 
 The filesystem is the source of truth:

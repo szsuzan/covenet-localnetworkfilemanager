@@ -199,7 +199,8 @@ at least 8 characters and 3 of: lowercase, uppercase, numbers, symbols.
 - Automatic HLS transcoding for MKV/HEVC/AVI and other non-native formats
 - Audio, PDF and text preview
 - Admin: users, roles, upload permission, reset password/2FA, storage dashboard,
-  cleanup, audit log
+  cleanup, audit log, duplicate-file report
+- Duplicate-file detection by SHA-256 with an admin report and wasted-space totals
 - Dark and light themes; responsive layouts and bottom navigation on phones;
   keyboard shortcuts (`/` search, `Ctrl+A` select all, `Delete`, `Esc`)
 
@@ -360,6 +361,7 @@ lib/totp.ts        TOTP generation/verification
 lib/audit.ts       audit log writes
 lib/paths.ts       Public/Private mapping + traversal guard
 lib/mediaMeta.ts   EXIF/video metadata cache for the timeline and details panel
+lib/hashes.ts      SHA-256 duplicate detection and scan
 lib/owners.ts      Public file ownership for owner/admin deletion
 lib/trash.ts       trash/restore/purge
 lib/subs.ts        sidecar .srt/.vtt discovery and WebVTT conversion

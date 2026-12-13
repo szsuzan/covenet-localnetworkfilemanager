@@ -27,7 +27,7 @@ import {
   recordOwner,
 } from "@/lib/owners";
 import { forgetMediaMeta, moveMediaMeta } from "@/lib/mediaMeta";
-
+import { forgetHashes, moveHashes, recordHash } from "@/lib/hashes";
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
@@ -211,6 +211,7 @@ export async function POST(req: NextRequest) {
       const next = virtualJoin(virtualParent(virtual), name);
       moveOwner(virtual, next, user.id);
       moveMediaMeta(virtual, next);
+      moveHashes(virtual, next);
       revokePrivateRefs(virtual);
       revokePublicRefs(virtual);
       audit(user, "file.rename", `${virtual} -> ${name}`, req);
@@ -244,6 +245,7 @@ export async function POST(req: NextRequest) {
       const movedPath = virtualJoin(destVirtual, path.basename(dest));
       moveOwner(virtual, movedPath, user.id);
       moveMediaMeta(virtual, movedPath);
+      moveHashes(virtual, movedPath);
       revokePrivateRefs(virtual);
       revokePublicRefs(virtual);
       audit(user, "file.move", `${virtual} -> ${destVirtual}`, req);
@@ -280,6 +282,8 @@ export async function POST(req: NextRequest) {
       await fs.promises.cp(src, dest, { recursive: true, force: false, errorOnExist: true });
       const copiedPath = virtualJoin(destVirtual, path.basename(dest));
       recordOwner(copiedPath, user.id);
+      const copiedStat = await fs.promises.stat(dest);
+      void recordHash(copiedPath, dest, copiedStat).catch(() => {});
       audit(user, "file.copy", `${virtual} -> ${destVirtual}`, req);
       return NextResponse.json({
         ok: true,
@@ -303,6 +307,7 @@ export async function POST(req: NextRequest) {
       await moveToTrash(src, virtual, user.id, creatorId);
       forgetOwner(virtual);
       forgetMediaMeta(virtual);
+      forgetHashes(virtual);
       revokePrivateRefs(virtual);
       revokePublicRefs(virtual);
       audit(user, "file.delete", virtual, req);
