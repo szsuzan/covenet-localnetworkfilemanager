@@ -189,6 +189,7 @@ at least 8 characters and 3 of: lowercase, uppercase, numbers, symbols.
 - Continue watching row on the home page (editable, with Clear all) and saved resume position per account
 - **Timeline** view grouped by EXIF capture date, with month jump chips, “On this day”, and an EXIF details panel in the photo viewer
 - **Albums**: create collections of photos/videos without copying files; add selected media from Files
+- Non-destructive photo adjustments (rotate, straighten, brightness, crop presets) and Live Photo playback when a HEIC has a paired MOV
 - Installable PWA with an Android share target that saves shared photos/videos to Private/Shared
 - Sidecar subtitles (`.srt`/`.vtt`) for videos, converted to WebVTT on the fly
 - Multi-select, bulk ZIP download, folder download as ZIP, move/copy/paste, bulk delete

@@ -8,6 +8,7 @@ export type Item = {
   position?: number;
   duration?: number;
   canDelete?: boolean;
+  live?: boolean;
 };
 
 export type SessionUser = {

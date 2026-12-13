@@ -29,6 +29,8 @@ import {
 } from "@/lib/owners";
 import { forgetMediaMeta, moveMediaMeta } from "@/lib/mediaMeta";
 import { forgetHashes, moveHashes, recordHash } from "@/lib/hashes";
+import { forgetEdits, moveEdits } from "@/lib/edits";
+import { hasLiveVideo } from "@/lib/live";
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
@@ -40,6 +42,7 @@ type Item = {
   mtime: number;
   kind: string;
   canDelete?: boolean;
+  live?: boolean;
 };
 
 async function rootListing(user: SessionUser) {
@@ -110,13 +113,17 @@ async function list(user: SessionUser, rel: string) {
         try {
           const st = await fs.promises.stat(full);
           const isDir = st.isDirectory();
+          const kind = kindOf(entry.name, isDir);
           return {
             name: entry.name,
             path: virtualJoin(virtual, entry.name),
             isDir,
             size: isDir ? 0 : st.size,
             mtime: Math.floor(st.mtimeMs),
-            kind: kindOf(entry.name, isDir),
+            kind,
+            live: !isDir && kind === "image" && /\.(heic|heif)$/i.test(entry.name)
+              ? hasLiveVideo(full)
+              : false,
           } satisfies Item;
         } catch {
           return null;
@@ -213,6 +220,7 @@ export async function POST(req: NextRequest) {
       moveOwner(virtual, next, user.id);
       moveMediaMeta(relPath(src), relPath(dest));
       moveHashes(relPath(src), relPath(dest));
+      moveEdits(relPath(src), relPath(dest));
       revokePrivateRefs(virtual);
       revokePublicRefs(virtual);
       audit(user, "file.rename", `${virtual} -> ${name}`, req);
@@ -247,6 +255,7 @@ export async function POST(req: NextRequest) {
       moveOwner(virtual, movedPath, user.id);
       moveMediaMeta(relPath(src), relPath(dest));
       moveHashes(relPath(src), relPath(dest));
+      moveEdits(relPath(src), relPath(dest));
       revokePrivateRefs(virtual);
       revokePublicRefs(virtual);
       audit(user, "file.move", `${virtual} -> ${destVirtual}`, req);
@@ -309,6 +318,7 @@ export async function POST(req: NextRequest) {
       forgetOwner(virtual);
       forgetMediaMeta(relPath(src));
       forgetHashes(relPath(src));
+      forgetEdits(relPath(src));
       revokePrivateRefs(virtual);
       revokePublicRefs(virtual);
       audit(user, "file.delete", virtual, req);

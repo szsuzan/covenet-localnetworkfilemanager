@@ -194,7 +194,9 @@ function Thumb({ item }: { item: Item }) {
           <KindIcon kind={item.kind} size={24} />
         </div>
       )}
-      {item.kind === "video" ? (
+      {item.live ? (
+        <span className="badge">LIVE</span>
+      ) : item.kind === "video" ? (
         <span className="badge">
           {item.position && item.duration ? `${Math.round((item.position / item.duration) * 100)}%` : "VIDEO"}
         </span>

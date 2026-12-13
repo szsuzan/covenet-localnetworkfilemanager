@@ -7,6 +7,7 @@ import {
   ChevronRight,
   CloseIcon,
   DownloadIcon,
+  EditIcon,
   InfoIcon,
   PauseIcon,
   PlayIcon,
@@ -24,6 +25,15 @@ type MediaMeta = {
   size: number;
   mtime: number;
 };
+
+type EditRecipe = {
+  rotate: number;
+  straighten: number;
+  brightness: number;
+  crop: "none" | "square" | "4:3" | "16:9" | "3:2";
+};
+
+const NO_EDITS: EditRecipe = { rotate: 0, straighten: 0, brightness: 1, crop: "none" };
 
 function imageUrl(item: Item) {
   if (/\.(heic|heif|tiff?)$/i.test(item.name)) {
@@ -78,6 +88,14 @@ export default function PhotoViewer({
   const [meta, setMeta] = useState<MediaMeta | null>(null);
   const [metaBusy, setMetaBusy] = useState(false);
   const [metaError, setMetaError] = useState("");
+  const [editsOpen, setEditsOpen] = useState(false);
+  const [recipe, setRecipe] = useState<EditRecipe | null>(null);
+  const [draft, setDraft] = useState<EditRecipe>(NO_EDITS);
+  const [editBusy, setEditBusy] = useState(false);
+  const [editError, setEditError] = useState("");
+  const [editVersion, setEditVersion] = useState(0);
+  const [livePath, setLivePath] = useState("");
+  const [liveOpen, setLiveOpen] = useState(false);
 
   const showUi = useCallback(() => {
     setUiVisible(true);
@@ -91,8 +109,49 @@ export default function PhotoViewer({
     setOffset({ x: 0, y: 0 });
     setMetaOpen(false);
     setMetaError("");
+    setEditsOpen(false);
+    setEditError("");
+    setRecipe(null);
+    setDraft(NO_EDITS);
     showUi();
   }, [current.path, showUi]);
+
+  useEffect(() => {
+    let cancelled = false;
+    fetch(`/api/edits?path=${encodeURIComponent(current.path)}`)
+      .then((res) => res.json())
+      .then((data) => {
+        if (cancelled) return;
+        if (data.edit) {
+          setRecipe(data.edit);
+          setDraft(data.edit);
+        }
+      })
+      .catch(() => {
+        /* edits are optional */
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [current.path]);
+
+  useEffect(() => {
+    let cancelled = false;
+    setLivePath("");
+    setLiveOpen(false);
+    if (!current.live) return;
+    fetch(`/api/live?path=${encodeURIComponent(current.path)}`)
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (!cancelled && data?.videoPath) setLivePath(data.videoPath);
+      })
+      .catch(() => {
+        /* Live Photo playback is optional */
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [current.path, current.live]);
 
   useEffect(() => {
     return () => {
@@ -216,6 +275,50 @@ export default function PhotoViewer({
     }
   }
 
+  async function saveEdits() {
+    setEditBusy(true);
+    setEditError("");
+    try {
+      const res = await fetch("/api/edits", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ path: current.path, ...draft }),
+      });
+      const body = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(body.error || "Could not save edits");
+      setRecipe(body.edit ?? null);
+      setDraft(body.edit ?? NO_EDITS);
+      setEditVersion(Date.now());
+      setEditsOpen(false);
+    } catch (error) {
+      setEditError(error instanceof Error ? error.message : "Could not save edits");
+    } finally {
+      setEditBusy(false);
+    }
+  }
+
+  async function resetEdits() {
+    setEditBusy(true);
+    setEditError("");
+    try {
+      const res = await fetch(`/api/edits?path=${encodeURIComponent(current.path)}`, {
+        method: "DELETE",
+      });
+      if (!res.ok) {
+        const body = await res.json().catch(() => ({}));
+        throw new Error(body.error || "Could not reset edits");
+      }
+      setRecipe(null);
+      setDraft(NO_EDITS);
+      setEditVersion(Date.now());
+      setEditsOpen(false);
+    } catch (error) {
+      setEditError(error instanceof Error ? error.message : "Could not reset edits");
+    } finally {
+      setEditBusy(false);
+    }
+  }
+
   function onPointerDown(event: React.PointerEvent<HTMLDivElement>) {
     if (scale <= 1) return;
     dragStart.current = {
@@ -274,6 +377,10 @@ export default function PhotoViewer({
     else if (dx > 0 && previous) onSelect(previous);
   }
 
+  const displaySrc = recipe
+    ? `/api/edit?path=${encodeURIComponent(current.path)}&v=${current.mtime}&e=${editVersion}`
+    : imageUrl(current);
+
   return (
     <div
       className={`photo-viewer ${uiVisible ? "" : "hide-ui"}`}
@@ -295,6 +402,28 @@ export default function PhotoViewer({
           ) : null}
         </div>
         <div className="photo-actions">
+          {livePath ? (
+            <button
+              className="photo-icon-btn"
+              onClick={() => setLiveOpen(true)}
+              title="Play Live Photo"
+              aria-label="Play Live Photo"
+            >
+              <PlayIcon />
+            </button>
+          ) : null}
+          <button
+            className="photo-icon-btn"
+            onClick={() => {
+              setEditsOpen((value) => !value);
+              setDraft(recipe ?? NO_EDITS);
+              showUi();
+            }}
+            title="Adjust photo"
+            aria-label="Adjust photo"
+          >
+            <EditIcon />
+          </button>
           <button
             className="photo-icon-btn"
             onClick={() => void toggleMeta()}
@@ -335,7 +464,7 @@ export default function PhotoViewer({
       >
         <img
           className="photo-img"
-          src={imageUrl(current)}
+          src={displaySrc}
           alt={current.name}
           draggable={false}
           style={{
@@ -382,6 +511,106 @@ export default function PhotoViewer({
           ) : (
             <div className="form-error">{metaError}</div>
           )}
+        </div>
+      ) : null}
+
+      {editsOpen ? (
+        <div
+          className="photo-meta photo-edit"
+          onMouseEnter={holdUi}
+          onMouseLeave={showUi}
+          onClick={(event) => event.stopPropagation()}
+        >
+          <div className="photo-meta-head">
+            <strong>Adjust</strong>
+            <button
+              className="photo-icon-btn"
+              onClick={() => setEditsOpen(false)}
+              aria-label="Close adjustments"
+            >
+              <CloseIcon />
+            </button>
+          </div>
+          <div className="photo-edit-row">
+            <button
+              className="btn small"
+              onClick={() =>
+                setDraft((value) => ({ ...value, rotate: (value.rotate + 270) % 360 }))
+              }
+            >
+              ↺ Left
+            </button>
+            <button
+              className="btn small"
+              onClick={() =>
+                setDraft((value) => ({ ...value, rotate: (value.rotate + 90) % 360 }))
+              }
+            >
+              ↻ Right
+            </button>
+          </div>
+          <label className="photo-edit-field">
+            Straighten
+            <input
+              type="range"
+              min={-15}
+              max={15}
+              step={1}
+              value={draft.straighten}
+              onChange={(event) =>
+                setDraft((value) => ({ ...value, straighten: Number(event.target.value) }))
+              }
+            />
+          </label>
+          <label className="photo-edit-field">
+            Brightness
+            <input
+              type="range"
+              min={0.5}
+              max={1.5}
+              step={0.05}
+              value={draft.brightness}
+              onChange={(event) =>
+                setDraft((value) => ({ ...value, brightness: Number(event.target.value) }))
+              }
+            />
+          </label>
+          <label className="photo-edit-field">
+            Crop
+            <select
+              className="sort-select"
+              value={draft.crop}
+              onChange={(event) =>
+                setDraft((value) => ({ ...value, crop: event.target.value as EditRecipe["crop"] }))
+              }
+            >
+              <option value="none">Original ratio</option>
+              <option value="square">Square</option>
+              <option value="4:3">4:3</option>
+              <option value="16:9">16:9</option>
+              <option value="3:2">3:2</option>
+            </select>
+          </label>
+          {editError ? <div className="form-error">{editError}</div> : null}
+          <div className="photo-edit-row">
+            <button
+              className="btn small primary"
+              disabled={editBusy}
+              onClick={() => void saveEdits()}
+            >
+              {editBusy ? "Saving…" : "Save"}
+            </button>
+            <button
+              className="btn small ghost"
+              disabled={editBusy}
+              onClick={() => void resetEdits()}
+            >
+              Reset
+            </button>
+          </div>
+          <p className="photo-edit-note">
+            The original file is unchanged; edits apply in this viewer.
+          </p>
         </div>
       ) : null}
 
@@ -442,6 +671,26 @@ export default function PhotoViewer({
           {slideshow ? <PauseIcon /> : <PlayIcon />}
         </button>
       </div>
+
+      {liveOpen && livePath ? (
+        <div className="photo-live" onClick={() => setLiveOpen(false)}>
+          <video
+            src={`/api/stream?path=${encodeURIComponent(livePath)}`}
+            autoPlay
+            muted
+            controls
+            playsInline
+            onClick={(event) => event.stopPropagation()}
+          />
+          <button
+            className="photo-live-close"
+            onClick={() => setLiveOpen(false)}
+            aria-label="Close Live Photo"
+          >
+            <CloseIcon />
+          </button>
+        </div>
+      ) : null}
     </div>
   );
 }

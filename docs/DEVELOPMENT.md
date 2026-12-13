@@ -63,6 +63,8 @@ app/
   api/timeline/      EXIF capture-date timeline (Public + Private + shared)
   api/meta/          EXIF/video metadata for the details panel
   api/albums/        virtual photo/video albums
+  api/edits/, edit/  non-destructive photo adjustment recipes and rendering
+  api/live/          paired MOV lookup for iPhone Live Photos
   api/admin/duplicates   SHA-256 duplicate report and scan
 app/share/           PWA share-target upload (Android)
   api/shares/        read-only Private folder grants
@@ -93,6 +95,7 @@ lib/
   paths.ts           Public/Private/Shared paths + traversal/symlink guard
   mediaMeta.ts       EXIF/video capture date, camera and dimensions cache
   hashes.ts          SHA-256 duplicate detection and scan
+  edits.ts           move/delete photo adjustment recipes
   owners.ts          Public file/folder ownership for owner-or-admin deletion
   shares.ts          share grants, recipients, revocation
   links.ts           temporary link tokens, expiry, folder path resolution
@@ -190,6 +193,11 @@ the row. The Admin duplicate report scans uncached files in 8-second batches.
 the same files and are never copied. The PWA manifest lives at
 `app/manifest.ts`, the network-only service worker at `public/sw.js`, and
 `app/share/route.ts` receives Android share-target uploads into `Private/Shared`.
+
+`media_edits` stores non-destructive adjustment recipes (rotate, straighten,
+brightness, crop preset) keyed by storage-relative path; `/api/edit` renders the
+result for the viewer and the original file is never modified. Live Photo
+playback looks for a sibling MOV with the same basename.
 
 Temporary links store the owner and virtual path plus an expiry; the token itself
 is never stored. Expired rows are removed by the cleanup job.

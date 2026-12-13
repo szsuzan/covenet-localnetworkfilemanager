@@ -121,6 +121,14 @@ CREATE TABLE IF NOT EXISTS album_items (
   FOREIGN KEY (album_id) REFERENCES albums(id) ON DELETE CASCADE
 );
 CREATE INDEX IF NOT EXISTS album_items_album ON album_items(album_id);
+CREATE TABLE IF NOT EXISTS media_edits (
+  path TEXT PRIMARY KEY,
+  rotate INTEGER NOT NULL DEFAULT 0,
+  straighten REAL NOT NULL DEFAULT 0,
+  brightness REAL NOT NULL DEFAULT 1,
+  crop TEXT NOT NULL DEFAULT 'none',
+  updated_at INTEGER NOT NULL
+);
 `;
 
 const globalForDb = globalThis as unknown as { __coveDb?: DatabaseSync };
