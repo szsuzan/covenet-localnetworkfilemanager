@@ -187,6 +187,7 @@ at least 8 characters and 3 of: lowercase, uppercase, numbers, symbols.
 - Public links opened inside Messenger/WhatsApp/Instagram/etc. get a full-screen **Open in default browser** gate
 - Grid/list browsing, breadcrumbs, filename search with type/date filters, recent uploads, favorites
 - Continue watching row on the home page (editable, with Clear all) and saved resume position per account
+- **Timeline** view grouped by EXIF capture date, with month jump chips, “On this day”, and an EXIF details panel in the photo viewer
 - Sidecar subtitles (`.srt`/`.vtt`) for videos, converted to WebVTT on the fly
 - Multi-select, bulk ZIP download, folder download as ZIP, move/copy/paste, bulk delete
 - Drag-and-drop, whole-folder and phone-camera uploads; pause/resume/cancel
@@ -358,6 +359,7 @@ lib/loginGuard.ts  persisted login throttling
 lib/totp.ts        TOTP generation/verification
 lib/audit.ts       audit log writes
 lib/paths.ts       Public/Private mapping + traversal guard
+lib/mediaMeta.ts   EXIF/video metadata cache for the timeline and details panel
 lib/owners.ts      Public file ownership for owner/admin deletion
 lib/trash.ts       trash/restore/purge
 lib/subs.ts        sidecar .srt/.vtt discovery and WebVTT conversion

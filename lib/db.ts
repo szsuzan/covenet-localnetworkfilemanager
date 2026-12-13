@@ -86,6 +86,18 @@ CREATE TABLE IF NOT EXISTS public_owners (
   created_at INTEGER NOT NULL
 );
 CREATE INDEX IF NOT EXISTS public_owners_owner ON public_owners(owner_id);
+CREATE TABLE IF NOT EXISTS media_meta (
+  path TEXT PRIMARY KEY,
+  size INTEGER NOT NULL,
+  mtime INTEGER NOT NULL,
+  taken_at INTEGER,
+  camera TEXT,
+  width INTEGER,
+  height INTEGER,
+  kind TEXT NOT NULL,
+  updated_at INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS media_meta_taken ON media_meta(taken_at);
 `;
 
 const globalForDb = globalThis as unknown as { __coveDb?: DatabaseSync };

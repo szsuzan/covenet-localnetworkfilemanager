@@ -23,6 +23,7 @@ import {
   FolderUpIcon,
   GridIcon,
   HomeIcon,
+  ImageIcon,
   KindIcon,
   LinkIcon,
   ListIcon,
@@ -1289,6 +1290,10 @@ export default function FileBrowser({
             <ClockIcon />
             <span>Recent</span>
           </button>
+          <a className="side-link" href="/timeline">
+            <ImageIcon />
+            <span>Timeline</span>
+          </a>
           <button
             className={`side-link ${mode === "favorites" ? "active" : ""}`}
             onClick={() => switchMode("favorites")}
@@ -1398,6 +1403,9 @@ export default function FileBrowser({
               </a>
               <a href="/links" onClick={() => setMenuOpen(false)}>
                 <LinkIcon /> Links
+              </a>
+              <a href="/timeline" onClick={() => setMenuOpen(false)}>
+                <ImageIcon /> Timeline
               </a>
               <a href="/profile" onClick={() => setMenuOpen(false)}>
                 <UserIcon /> Profile

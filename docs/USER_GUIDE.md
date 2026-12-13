@@ -45,6 +45,7 @@ The left sidebar (or bottom navigation on a phone) has:
 | Section | What it shows |
 |---|---|
 | **Home** | A public overview with continue watching, recent videos, albums and folders |
+| **Timeline** | Photos and videos grouped by capture date, with “On this day” |
 | **Recent** | Files uploaded recently |
 | **Favorites** | Files and folders you have starred |
 | **Public** | Files every signed-in user can see |
@@ -67,6 +68,14 @@ date.
 - Breadcrumbs at the top show where you are; click a crumb to go back.
 - Browser back/forward moves through folders, closes an open viewer, and restores
   or clears the current search.
+
+### Timeline
+
+Open **Timeline** in the sidebar or the account menu to see photos and videos
+from Public, your Private space and folders shared with you, grouped by the date
+the camera recorded. Use the month chips to jump, scroll through the days, and
+look for **On this day** at the top. Files without a capture date fall back to
+their modified date; the first load may say it is still reading older photos.
 
 ## Public and Private spaces
 
@@ -199,7 +208,7 @@ Click a file to open the viewer.
 | Type | What you can do |
 |---|---|
 | Video | Plays automatically (muted first if the browser blocks sound), play/pause, seek, volume, playback speed, picture-in-picture, fullscreen, keyboard controls; resumes where you stopped; sidecar subtitles appear in the player menu when a `.srt`/`.vtt` sits next to the video |
-| Photo | Swipe left/right on a phone (or use the arrows) to move through photos **and videos** in the folder; zoom, pan, rotate, slideshow |
+| Photo | Swipe left/right on a phone (or use the arrows) to move through photos **and videos** in the folder; zoom, pan, rotate, slideshow; the **i** button shows capture date, camera, dimensions and size |
 | PDF | Page navigation, zoom, fullscreen |
 | Audio | Play with standard browser controls |
 | Text | Read the file in the browser |

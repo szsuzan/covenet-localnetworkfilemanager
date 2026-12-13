@@ -12,6 +12,7 @@ import {
 } from "@/lib/paths";
 import { kindOf } from "@/lib/kinds";
 import { ensureThumb } from "@/lib/thumbs";
+import { getMediaMeta } from "@/lib/mediaMeta";
 import { diskStats } from "@/lib/usage";
 import { recordOwner } from "@/lib/owners";
 
@@ -125,10 +126,14 @@ export async function POST(req: NextRequest) {
       const virtual = virtualJoin(meta.dir, path.basename(dest));
       recordOwner(virtual, user.id);
       const kind = kindOf(path.basename(dest));
+      const finalStat = fs.statSync(dest);
       if (kind === "image" || kind === "video" || kind === "pdf") {
-        const finalStat = fs.statSync(dest);
         // Warm the grid thumbnail in the background so the first scroll is fast.
         void ensureThumb(dest, finalStat, dest, finalStat, kind, 480).catch(() => {});
+      }
+      if (kind === "image" || kind === "video") {
+        // Populate EXIF/creation time so the timeline does not decode every file.
+        void getMediaMeta(virtual, dest, finalStat).catch(() => {});
       }
       audit(user, "file.upload", virtual, req);
       return NextResponse.json({ path: virtual });

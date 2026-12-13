@@ -7,12 +7,23 @@ import {
   ChevronRight,
   CloseIcon,
   DownloadIcon,
+  InfoIcon,
   PauseIcon,
   PlayIcon,
   RotateIcon,
   ZoomInIcon,
   ZoomOutIcon,
 } from "./icons";
+import { formatBytes } from "./format";
+
+type MediaMeta = {
+  takenAt: number | null;
+  camera: string | null;
+  width: number | null;
+  height: number | null;
+  size: number;
+  mtime: number;
+};
 
 function imageUrl(item: Item) {
   if (/\.(heic|heif|tiff?)$/i.test(item.name)) {
@@ -63,6 +74,10 @@ export default function PhotoViewer({
   const [slideshow, setSlideshow] = useState(false);
   const [uiVisible, setUiVisible] = useState(true);
   const [dragging, setDragging] = useState(false);
+  const [metaOpen, setMetaOpen] = useState(false);
+  const [meta, setMeta] = useState<MediaMeta | null>(null);
+  const [metaBusy, setMetaBusy] = useState(false);
+  const [metaError, setMetaError] = useState("");
 
   const showUi = useCallback(() => {
     setUiVisible(true);
@@ -74,6 +89,8 @@ export default function PhotoViewer({
     setScale(1);
     setRotation(0);
     setOffset({ x: 0, y: 0 });
+    setMetaOpen(false);
+    setMetaError("");
     showUi();
   }, [current.path, showUi]);
 
@@ -177,6 +194,28 @@ export default function PhotoViewer({
     showUi();
   }
 
+  async function toggleMeta() {
+    if (metaOpen) {
+      setMetaOpen(false);
+      return;
+    }
+    setMetaOpen(true);
+    showUi();
+    if (meta) return;
+    setMetaBusy(true);
+    setMetaError("");
+    try {
+      const res = await fetch(`/api/meta?path=${encodeURIComponent(current.path)}`);
+      const body = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(body.error || "Could not read metadata");
+      setMeta(body as MediaMeta);
+    } catch (error) {
+      setMetaError(error instanceof Error ? error.message : "Could not read metadata");
+    } finally {
+      setMetaBusy(false);
+    }
+  }
+
   function onPointerDown(event: React.PointerEvent<HTMLDivElement>) {
     if (scale <= 1) return;
     dragStart.current = {
@@ -256,6 +295,14 @@ export default function PhotoViewer({
           ) : null}
         </div>
         <div className="photo-actions">
+          <button
+            className="photo-icon-btn"
+            onClick={() => void toggleMeta()}
+            title="Details"
+            aria-label="Details"
+          >
+            <InfoIcon />
+          </button>
           <a
             className="photo-icon-btn"
             href={`/api/stream?path=${encodeURIComponent(current.path)}&download=1`}
@@ -297,6 +344,46 @@ export default function PhotoViewer({
           }}
         />
       </div>
+
+      {metaOpen ? (
+        <div
+          className="photo-meta"
+          onMouseEnter={holdUi}
+          onMouseLeave={showUi}
+          onClick={(event) => event.stopPropagation()}
+        >
+          <div className="photo-meta-head">
+            <strong>Details</strong>
+            <button
+              className="photo-icon-btn"
+              onClick={() => setMetaOpen(false)}
+              aria-label="Close details"
+            >
+              <CloseIcon />
+            </button>
+          </div>
+          {metaBusy ? (
+            <div className="muted">Loading…</div>
+          ) : meta ? (
+            <dl className="photo-meta-list">
+              <dt>Taken</dt>
+              <dd>{meta.takenAt ? new Date(meta.takenAt).toLocaleString() : "Unknown"}</dd>
+              <dt>Camera</dt>
+              <dd>{meta.camera || "Unknown"}</dd>
+              <dt>Dimensions</dt>
+              <dd>
+                {meta.width && meta.height ? `${meta.width} × ${meta.height}` : "Unknown"}
+              </dd>
+              <dt>File size</dt>
+              <dd>{formatBytes(meta.size)}</dd>
+              <dt>Modified</dt>
+              <dd>{new Date(meta.mtime).toLocaleString()}</dd>
+            </dl>
+          ) : (
+            <div className="form-error">{metaError}</div>
+          )}
+        </div>
+      ) : null}
 
       {previous ? (
         <button

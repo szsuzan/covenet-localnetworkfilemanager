@@ -26,6 +26,7 @@ import {
   ownershipMap,
   recordOwner,
 } from "@/lib/owners";
+import { forgetMediaMeta, moveMediaMeta } from "@/lib/mediaMeta";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -209,6 +210,7 @@ export async function POST(req: NextRequest) {
       await fs.promises.rename(src, dest);
       const next = virtualJoin(virtualParent(virtual), name);
       moveOwner(virtual, next, user.id);
+      moveMediaMeta(virtual, next);
       revokePrivateRefs(virtual);
       revokePublicRefs(virtual);
       audit(user, "file.rename", `${virtual} -> ${name}`, req);
@@ -241,6 +243,7 @@ export async function POST(req: NextRequest) {
       await fs.promises.rename(src, dest);
       const movedPath = virtualJoin(destVirtual, path.basename(dest));
       moveOwner(virtual, movedPath, user.id);
+      moveMediaMeta(virtual, movedPath);
       revokePrivateRefs(virtual);
       revokePublicRefs(virtual);
       audit(user, "file.move", `${virtual} -> ${destVirtual}`, req);
@@ -299,6 +302,7 @@ export async function POST(req: NextRequest) {
       await fs.promises.lstat(src);
       await moveToTrash(src, virtual, user.id, creatorId);
       forgetOwner(virtual);
+      forgetMediaMeta(virtual);
       revokePrivateRefs(virtual);
       revokePublicRefs(virtual);
       audit(user, "file.delete", virtual, req);

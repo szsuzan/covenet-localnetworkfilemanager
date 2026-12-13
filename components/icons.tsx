@@ -126,6 +126,12 @@ export const LinkIcon = (p: Props) => (
     <path d="M14 11a5 5 0 0 0-7.5-.5l-3 3a5 5 0 0 0 7 7l1.8-1.8" />
   </Svg>
 );
+export const InfoIcon = (p: Props) => (
+  <Svg {...p}>
+    <circle cx="12" cy="12" r="9" />
+    <path d="M12 11v5M12 8h.01" />
+  </Svg>
+);
 export const CloseIcon = (p: Props) => (
   <Svg {...p}>
     <path d="M6 6l12 12M18 6 6 18" />

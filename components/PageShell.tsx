@@ -9,6 +9,7 @@ import {
   ClockIcon,
   FolderIcon,
   HomeIcon,
+  ImageIcon,
   KeyIcon,
   LinkIcon,
   LockIcon,
@@ -22,6 +23,7 @@ import {
 
 export type ShellSection =
   | "files"
+  | "timeline"
   | "recent"
   | "favorites"
   | "trash"
@@ -91,6 +93,10 @@ export default function PageShell({
           >
             <ClockIcon />
             <span>Recent</span>
+          </a>
+          <a className={`side-link ${active === "timeline" ? "active" : ""}`} href="/timeline">
+            <ImageIcon />
+            <span>Timeline</span>
           </a>
           <a
             className={`side-link ${active === "favorites" ? "active" : ""}`}
@@ -188,6 +194,9 @@ export default function PageShell({
                 </a>
                 <a href="/links" onClick={() => setMenuOpen(false)}>
                   <LinkIcon /> Links
+                </a>
+                <a href="/timeline" onClick={() => setMenuOpen(false)}>
+                  <ImageIcon /> Timeline
                 </a>
                 <a href="/security" onClick={() => setMenuOpen(false)}>
                   <KeyIcon /> Security

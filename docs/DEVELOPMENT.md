@@ -49,7 +49,7 @@ against the live service.
 
 ```
 app/
-  page.tsx, files/, login/, admin/, security/, trash/, links/, profile/   pages
+  page.tsx, files/, login/, admin/, security/, trash/, links/, profile/, timeline/   pages
   api/auth/          login, logout, password, 2FA
   api/files/         list, create, rename, move, copy, delete
   api/upload/        chunked uploads
@@ -60,6 +60,8 @@ app/
   api/subs/          private sidecar subtitle tracks (SRT → WebVTT)
   api/zip/            streamed ZIP downloads
   api/trash/, favorites/, recent/, watch/, search/, home/
+  api/timeline/      EXIF capture-date timeline (Public + Private + shared)
+  api/meta/          EXIF/video metadata for the details panel
   api/shares/        read-only Private folder grants
   api/links/         expiring public file links, list/revoke all own links
   api/profile/       display name, bio, avatar
@@ -83,6 +85,7 @@ components/
 lib/
   auth.ts, security.ts, loginGuard.ts, totp.ts, audit.ts
   paths.ts           Public/Private/Shared paths + traversal/symlink guard
+  mediaMeta.ts       EXIF/video capture date, camera and dimensions cache
   owners.ts          Public file/folder ownership for owner-or-admin deletion
   shares.ts          share grants, recipients, revocation
   links.ts           temporary link tokens, expiry, folder path resolution
@@ -165,6 +168,12 @@ scripts/
 temporary links, public-file owners, profile fields, audit log and login
 throttle. `data/` also holds in-progress uploads, thumbnails, previews, avatars,
 HLS cache and trash. The filesystem is the source of truth for file listings.
+
+`media_meta` caches `taken_at`, camera, and dimensions per virtual path. Images
+are read with `exifr` (buffer input, supports HEIC when EXIF is present); videos
+use ffprobe `creation_time`. Timeline requests use a 9-second extraction budget
+and return `indexing: true` until all files are cached; uploads populate the row
+eagerly.
 
 Temporary links store the owner and virtual path plus an expiry; the token itself
 is never stored. Expired rows are removed by the cleanup job.
