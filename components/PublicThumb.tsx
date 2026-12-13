@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { KindIcon } from "./icons";
+import { sizedThumbSet } from "./thumb";
 
 export default function PublicThumb({
   src,
@@ -31,8 +32,11 @@ export default function PublicThumb({
       ref={ref}
       className="link-thumb"
       src={src}
+      srcSet={sizedThumbSet(src)}
+      sizes="(max-width: 720px) 30vw, 140px"
       alt=""
       loading="lazy"
+      decoding="async"
       onError={() => setFailed(true)}
     />
   );

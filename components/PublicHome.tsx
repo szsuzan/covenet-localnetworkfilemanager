@@ -34,9 +34,7 @@ type HomeData = {
   albumPath: string;
 };
 
-function thumb(path: string, version: number) {
-  return `/api/thumb?path=${encodeURIComponent(path)}&v=${version}`;
-}
+import { thumbSrc, thumbSrcSet } from "./thumb";
 
 function parentLabel(path: string) {
   const parts = path.split("/");
@@ -232,7 +230,12 @@ export default function PublicHome({
           {previews.length > 0 ? (
             previews.map((preview, index) => (
               <span className={`home-art-tile tile-${index}`} key={preview}>
-                <img src={thumb(preview, refreshToken)} alt="" />
+                <img
+                  src={thumbSrc(preview, refreshToken)}
+                  srcSet={thumbSrcSet(preview, refreshToken)}
+                  sizes="190px"
+                  alt=""
+                />
               </span>
             ))
           ) : (
@@ -307,7 +310,9 @@ export default function PublicHome({
                     <div className="movie-thumb">
                       <VideoIcon className="movie-fallback" width={26} height={26} />
                       <img
-                        src={thumb(video.path, refreshToken)}
+                        src={thumbSrc(video.path, refreshToken)}
+                        srcSet={thumbSrcSet(video.path, refreshToken)}
+                        sizes="(max-width: 720px) 168px, 258px"
                         alt=""
                         loading="lazy"
                         onError={(event) => {
@@ -379,7 +384,9 @@ export default function PublicHome({
                 <div className="movie-thumb">
                   <VideoIcon className="movie-fallback" width={26} height={26} />
                   <img
-                    src={thumb(video.path, refreshToken)}
+                    src={thumbSrc(video.path, refreshToken)}
+                    srcSet={thumbSrcSet(video.path, refreshToken)}
+                    sizes="(max-width: 720px) 168px, 258px"
                     alt=""
                     loading="lazy"
                     onError={(event) => {
@@ -423,7 +430,9 @@ export default function PublicHome({
                     album.covers.map((cover) => (
                       <img
                         key={cover}
-                        src={thumb(cover, refreshToken)}
+                        src={thumbSrc(cover, refreshToken)}
+                        srcSet={thumbSrcSet(cover, refreshToken)}
+                        sizes="(max-width: 720px) 112px, 200px"
                         alt=""
                         loading="lazy"
                         onError={(event) => {

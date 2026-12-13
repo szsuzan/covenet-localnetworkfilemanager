@@ -10,6 +10,8 @@ import {
   UPLOAD_ROOT,
   virtualJoin,
 } from "@/lib/paths";
+import { kindOf } from "@/lib/kinds";
+import { ensureThumb } from "@/lib/thumbs";
 import { diskStats } from "@/lib/usage";
 import { recordOwner } from "@/lib/owners";
 
@@ -122,6 +124,12 @@ export async function POST(req: NextRequest) {
       fs.rmSync(metaPath(body.id), { force: true });
       const virtual = virtualJoin(meta.dir, path.basename(dest));
       recordOwner(virtual, user.id);
+      const kind = kindOf(path.basename(dest));
+      if (kind === "image" || kind === "video" || kind === "pdf") {
+        const finalStat = fs.statSync(dest);
+        // Warm the grid thumbnail in the background so the first scroll is fast.
+        void ensureThumb(dest, finalStat, dest, finalStat, kind, 480).catch(() => {});
+      }
       audit(user, "file.upload", virtual, req);
       return NextResponse.json({ path: virtual });
     } catch (error) {

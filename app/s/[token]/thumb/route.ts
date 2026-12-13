@@ -1,16 +1,11 @@
-import crypto from "node:crypto";
 import fs from "node:fs";
-import path from "node:path";
 import { NextResponse, type NextRequest } from "next/server";
 import { kindOf } from "@/lib/kinds";
 import { resolveLink } from "@/lib/links";
-import { relPath, THUMB_ROOT } from "@/lib/paths";
-import { createThumb, findCover } from "@/lib/thumbs";
+import { ensureThumb, findCover, thumbWidth } from "@/lib/thumbs";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
-
-const inflight = new Map<string, Promise<void>>();
 
 function notFound() {
   return new Response("Not found", {
@@ -24,7 +19,9 @@ export async function GET(
   { params }: { params: Promise<{ token: string }> },
 ) {
   const { token } = await params;
-  const sub = new URL(req.url).searchParams.get("p");
+  const url = new URL(req.url);
+  const sub = url.searchParams.get("p");
+  const width = thumbWidth(url.searchParams.get("w"));
 
   let target: ReturnType<typeof resolveLink>;
   try {
@@ -37,8 +34,8 @@ export async function GET(
   if (!targetStat) return notFound();
 
   let sourceAbs: string;
+  let sourceStat: fs.Stats;
   let thumbKind: "image" | "video" | "pdf";
-  let keyInput: string;
 
   if (target.isDir) {
     const cover = await findCover(target.abs);
@@ -46,45 +43,27 @@ export async function GET(
     const coverStat = await fs.promises.stat(cover.abs).catch(() => null);
     if (!coverStat?.isFile()) return notFound();
     sourceAbs = cover.abs;
+    sourceStat = coverStat;
     thumbKind = cover.kind as "image" | "video" | "pdf";
-    // Same key as /api/thumb for a folder cover.
-    keyInput = `${relPath(target.abs)}|${targetStat.size}|${targetStat.mtimeMs}|${relPath(cover.abs)}|${coverStat.size}|${coverStat.mtimeMs}|v4`;
   } else {
     const kind = kindOf(target.name);
     if (!["image", "video", "pdf"].includes(kind) || !targetStat.isFile()) {
       return notFound();
     }
     sourceAbs = target.abs;
+    sourceStat = targetStat;
     thumbKind = kind as "image" | "video" | "pdf";
-    keyInput = `${relPath(target.abs)}|${targetStat.size}|${targetStat.mtimeMs}|${relPath(target.abs)}|${targetStat.size}|${targetStat.mtimeMs}|v4`;
   }
 
-  const key = crypto.createHash("sha1").update(keyInput).digest("hex");
-  const cached = path.join(THUMB_ROOT, `${key}.jpg`);
-
-  if (!fs.existsSync(cached)) {
-    let job = inflight.get(key);
-    if (!job) {
-      job = (async () => {
-        const temp = `${cached}.${process.pid}.${Math.random().toString(36).slice(2, 8)}.tmp.jpg`;
-        try {
-          await createThumb(thumbKind, sourceAbs, temp);
-          fs.renameSync(temp, cached);
-        } catch (error) {
-          fs.rmSync(temp, { force: true });
-          fs.rmSync(`${temp}.2`, { force: true });
-          throw error;
-        }
-      })();
-      inflight.set(key, job);
-      void job.finally(() => inflight.delete(key)).catch(() => {});
-    }
-    try {
-      await job;
-    } catch {
-      return notFound();
-    }
-  }
+  const cached = await ensureThumb(
+    target.abs,
+    targetStat,
+    sourceAbs,
+    sourceStat,
+    thumbKind,
+    width,
+  ).catch(() => null);
+  if (!cached) return notFound();
 
   const buffer = await fs.promises.readFile(cached).catch(() => null);
   if (!buffer) return notFound();

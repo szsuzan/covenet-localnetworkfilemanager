@@ -193,7 +193,8 @@ at least 8 characters and 3 of: lowercase, uppercase, numbers, symbols.
 - Delete to trash with restore and automatic purge after 30 days; only an admin can empty the whole trash
 - Public files can be deleted by their creator or an admin; legacy Public files are admin-only; Private files are owner-only
 - Edit your profile: display name, short bio and avatar
-- Image, folder and PDF thumbnails; image lightbox with swipe between photos and videos; videos autoplay and stream with resume position
+- Image, folder and PDF thumbnails with responsive 240/480/960 sizes, pre-warmed on upload; image lightbox with swipe between photos and videos; videos autoplay and stream with resume position
+- Long folders load in pages and auto-load as you scroll
 - Automatic HLS transcoding for MKV/HEVC/AVI and other non-native formats
 - Audio, PDF and text preview
 - Admin: users, roles, upload permission, reset password/2FA, storage dashboard,

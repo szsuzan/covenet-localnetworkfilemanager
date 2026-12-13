@@ -10,6 +10,7 @@ import ShareDialog from "./ShareDialog";
 import LinkDialog from "./LinkDialog";
 import ThemeToggle from "./ThemeToggle";
 import Avatar from "./Avatar";
+import { thumbSrc, thumbSrcSet } from "./thumb";
 import PublicHome from "./PublicHome";
 import {
   CameraIcon,
@@ -179,8 +180,11 @@ function Thumb({ item }: { item: Item }) {
       {preview ? (
         <img
           loading="lazy"
+          decoding="async"
           alt=""
-          src={`/api/thumb?path=${encodeURIComponent(item.path)}&v=${item.mtime}`}
+          src={thumbSrc(item.path, item.mtime)}
+          srcSet={thumbSrcSet(item.path, item.mtime)}
+          sizes="(max-width: 720px) 45vw, 220px"
           onError={() => setFailed(true)}
         />
       ) : (
@@ -249,6 +253,7 @@ export default function FileBrowser({
   const [dragOverPath, setDragOverPath] = useState("");
   const [menuOpen, setMenuOpen] = useState(false);
   const [visibleCount, setVisibleCount] = useState(PAGE_SIZE);
+  const moreRef = useRef<HTMLDivElement>(null);
   const [toasts, setToasts] = useState<Array<{ id: number; text: string }>>([]);
   const [homeRefresh, setHomeRefresh] = useState(0);
   const [confirm, setConfirm] = useState<{
@@ -464,6 +469,22 @@ export default function FileBrowser({
 
   const displayed = searchResults ?? (mode === "files" ? sorted : special);
   const visible = displayed.slice(0, visibleCount);
+
+  useEffect(() => {
+    if (displayed.length <= visibleCount) return;
+    const target = moreRef.current;
+    if (!target || typeof IntersectionObserver === "undefined") return;
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (!entries.some((entry) => entry.isIntersecting)) return;
+        observer.disconnect();
+        setVisibleCount((value) => value + PAGE_SIZE);
+      },
+      { rootMargin: "500px 0px" },
+    );
+    observer.observe(target);
+    return () => observer.disconnect();
+  }, [displayed.length, visibleCount]);
   const selectedItems = displayed.filter((item) => selected.has(item.path));
   const canDeleteSelection = selectedItems.every((item) => item.canDelete !== false);
 
@@ -1851,7 +1872,7 @@ export default function FileBrowser({
         )}
 
         {displayed.length > visibleCount ? (
-          <div className="show-more">
+          <div className="show-more" ref={moreRef}>
             <button className="btn" onClick={() => setVisibleCount((value) => value + PAGE_SIZE)}>
               Show {Math.min(PAGE_SIZE, displayed.length - visibleCount)} more
             </button>

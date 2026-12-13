@@ -142,6 +142,12 @@ scripts/
   the UI hides the controls. Copying out of `shared/*` is rejected.
 - ZIP walks cap at 10,000 files and depth 32; requests that exceed it return 413.
   Public folder links reject hidden subpaths even though listings/ZIPs skip them.
+- `thumbs.ts` generates 240/480/960 JPEG thumbnails. 480 is the canonical
+  cache entry (same key as previous versions); 240 is downscaled and 960 is
+  generated from source when possible, falling back to the 480 image for HEIC
+  without `libheif`. Upload completion pre-warms the 480 thumbnail in the
+  background. The app grid uses `srcset` and auto-loads another 200 items when
+  the end of the list is near.
 - Cleanup starts with the server via `instrumentation.ts`; it no longer depends
   on an authenticated page load.
 - Caddy proxies only loopback, private LAN, Tailscale and the LAN IPv6 prefix.
