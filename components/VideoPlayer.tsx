@@ -37,6 +37,7 @@ export default function VideoPlayer({ item }: { item: Item }) {
   const restored = useRef(false);
   const resumeAfterSeek = useRef(false);
   const scrubbingRef = useRef(false);
+  const autoplayTried = useRef(false);
 
   const [mode, setMode] = useState<Mode>("probing");
   const [error, setError] = useState("");
@@ -145,6 +146,27 @@ export default function VideoPlayer({ item }: { item: Item }) {
       }
     }
   }, [hlsStart, item.path, mode, positionKey, sourceDuration]);
+
+  useEffect(() => {
+    autoplayTried.current = false;
+  }, [item.path, mode]);
+
+  function attemptAutoplay() {
+    const video = videoRef.current;
+    if (!video || autoplayTried.current) return;
+    autoplayTried.current = true;
+    if (!video.paused) return;
+    const attempt = video.play();
+    if (!attempt) return;
+    attempt.catch(() => {
+      // Browsers block autoplay with sound until the user interacts. Retry
+      // muted so playback still starts; the volume button unmutes.
+      if (video.muted) return;
+      video.muted = true;
+      setMuted(true);
+      void video.play().catch(() => {});
+    });
+  }
 
   async function prepareHls(start = 0) {
     const offset = Math.max(0, Math.floor(start));
@@ -735,6 +757,7 @@ export default function VideoPlayer({ item }: { item: Item }) {
         onCanPlay={() => {
           if (seekKey) return;
           setWaiting(false);
+          attemptAutoplay();
           if (resumeAfterSeek.current) {
             resumeAfterSeek.current = false;
             void videoRef.current?.play().catch(() => {});

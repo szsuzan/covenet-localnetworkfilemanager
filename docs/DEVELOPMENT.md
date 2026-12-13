@@ -213,6 +213,8 @@ Then check the affected flows against the live TLS service:
 - share link create/revoke, QR, folder subpath traversal and expiry;
 - profile display name/bio/avatar upload and avatar removal;
 - ZIP download;
+- Photo swipe between photos/videos, video autoplay and Continue watching
+  Edit/Clear all;
 - direct video and HLS playback with seek;
 - sidecar `.srt`/`.vtt` tracks on private and public video pages;
 - photo, PDF, audio and text previews;

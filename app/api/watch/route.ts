@@ -55,3 +55,24 @@ export async function POST(req: NextRequest) {
     return fail("Not found", 404);
   }
 }
+
+/** Remove one Continue-watching entry, or all of them with ?all=1. */
+export async function DELETE(req: NextRequest) {
+  if (!originOk(req)) return fail("Bad origin", 403);
+  const user = await apiUser();
+  if (!user) return fail("Not signed in", 401);
+
+  const url = new URL(req.url);
+  const rel = url.searchParams.get("path") || "";
+  const all = url.searchParams.get("all") === "1";
+  if (!all && !rel) return fail("Missing path");
+
+  if (all) {
+    db().prepare("DELETE FROM watch_progress WHERE user_id = ?").run(user.id);
+  } else {
+    db()
+      .prepare("DELETE FROM watch_progress WHERE user_id = ? AND path = ?")
+      .run(user.id, rel);
+  }
+  return NextResponse.json({ ok: true });
+}

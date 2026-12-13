@@ -186,14 +186,14 @@ at least 8 characters and 3 of: lowercase, uppercase, numbers, symbols.
 - Temporary links for files and folders that expire after 1 hour, 24 hours or 7 days; files can be viewed or streamed, folders browsed with thumbnails and downloaded as ZIP; QR code and an **Active links** page
 - Public links opened inside Messenger/WhatsApp/Instagram/etc. get a full-screen **Open in default browser** gate
 - Grid/list browsing, breadcrumbs, filename search with type/date filters, recent uploads, favorites
-- Continue watching row on the home page and saved resume position per account
+- Continue watching row on the home page (editable, with Clear all) and saved resume position per account
 - Sidecar subtitles (`.srt`/`.vtt`) for videos, converted to WebVTT on the fly
 - Multi-select, bulk ZIP download, folder download as ZIP, move/copy/paste, bulk delete
 - Drag-and-drop, whole-folder and phone-camera uploads; pause/resume/cancel
 - Delete to trash with restore and automatic purge after 30 days; only an admin can empty the whole trash
 - Public files can be deleted by their creator or an admin; legacy Public files are admin-only; Private files are owner-only
 - Edit your profile: display name, short bio and avatar
-- Image, folder and PDF thumbnails; image lightbox; video streaming with resume position
+- Image, folder and PDF thumbnails; image lightbox with swipe between photos and videos; videos autoplay and stream with resume position
 - Automatic HLS transcoding for MKV/HEVC/AVI and other non-native formats
 - Audio, PDF and text preview
 - Admin: users, roles, upload permission, reset password/2FA, storage dashboard,

@@ -291,6 +291,8 @@ export default async function SharedFilePage({
                   src={view}
                   poster={thumb}
                   controls
+                  autoPlay
+                  muted
                   playsInline
                   preload="metadata"
                 >

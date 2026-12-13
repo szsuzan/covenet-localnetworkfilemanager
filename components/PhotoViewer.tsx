@@ -36,19 +36,25 @@ export default function PhotoViewer({
   onClose: () => void;
   onSelect: (item: Item) => void;
 }) {
-  const images = items.filter((item) => item.kind === "image");
-  const index = images.findIndex((item) => item.path === current.path);
-  const previous = index > 0 ? images[index - 1] : null;
-  const next = index >= 0 && index < images.length - 1 ? images[index + 1] : null;
+  // Photos and videos share the swipe/arrow sequence; slideshow stays image-only.
+  const media = items.filter((item) => item.kind === "image" || item.kind === "video");
+  const index = media.findIndex((item) => item.path === current.path);
+  const previous = index > 0 ? media[index - 1] : null;
+  const next = index >= 0 && index < media.length - 1 ? media[index + 1] : null;
+  const images = media.filter((item) => item.kind === "image");
+  const imageIndex = images.findIndex((item) => item.path === current.path);
+  const imageNext =
+    imageIndex >= 0 && imageIndex < images.length - 1 ? images[imageIndex + 1] : null;
 
   const stageRef = useRef<HTMLDivElement>(null);
   const hideTimer = useRef<number | null>(null);
   const dragStart = useRef<{ x: number; y: number; ox: number; oy: number } | null>(null);
+  const touchStart = useRef<{ x: number; y: number; at: number } | null>(null);
   const onSelectRef = useRef(onSelect);
-  const nextRef = useRef<Item | null>(next);
+  const nextRef = useRef<Item | null>(imageNext);
   const firstRef = useRef<Item | null>(images[0] || null);
   onSelectRef.current = onSelect;
-  nextRef.current = next;
+  nextRef.current = imageNext;
   firstRef.current = images[0] || null;
 
   const [scale, setScale] = useState(1);
@@ -87,10 +93,10 @@ export default function PhotoViewer({
     return () => window.clearInterval(timer);
   }, [slideshow, current.path]);
 
-  // Preload neighbours for instant navigation.
+  // Preload image neighbours for instant navigation; videos load on demand.
   useEffect(() => {
     for (const item of [previous, next]) {
-      if (!item) continue;
+      if (!item || item.kind !== "image") continue;
       const image = new Image();
       image.src = imageUrl(item);
     }
@@ -204,11 +210,37 @@ export default function PhotoViewer({
     }
   }
 
+  function onTouchStart(event: React.TouchEvent<HTMLDivElement>) {
+    showUi();
+    if (scale > 1) {
+      touchStart.current = null;
+      return;
+    }
+    const touch = event.touches[0];
+    if (!touch) return;
+    touchStart.current = { x: touch.clientX, y: touch.clientY, at: Date.now() };
+  }
+
+  function onTouchEnd(event: React.TouchEvent<HTMLDivElement>) {
+    const start = touchStart.current;
+    touchStart.current = null;
+    if (!start || scale > 1) return;
+    const touch = event.changedTouches[0];
+    if (!touch) return;
+    const dx = touch.clientX - start.x;
+    const dy = touch.clientY - start.y;
+    if (Date.now() - start.at > 900) return;
+    if (Math.abs(dx) < 60 || Math.abs(dx) < Math.abs(dy) * 1.4) return;
+    if (dx < 0 && next) onSelect(next);
+    else if (dx > 0 && previous) onSelect(previous);
+  }
+
   return (
     <div
       className={`photo-viewer ${uiVisible ? "" : "hide-ui"}`}
       onMouseMove={showUi}
-      onTouchStart={showUi}
+      onTouchStart={onTouchStart}
+      onTouchEnd={onTouchEnd}
       onWheel={(event) => {
         event.preventDefault();
         zoom(event.deltaY < 0 ? 1.12 : 0.9);
@@ -219,7 +251,7 @@ export default function PhotoViewer({
           <span className="photo-name">{current.name}</span>
           {index >= 0 ? (
             <span className="photo-counter">
-              {index + 1} / {images.length}
+              {index + 1} / {media.length}
             </span>
           ) : null}
         </div>

@@ -59,6 +59,8 @@ export default function PublicHome({
   const [data, setData] = useState<HomeData | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+  const [actionError, setActionError] = useState("");
+  const [editingWatch, setEditingWatch] = useState(false);
   const rowRef = useRef<HTMLDivElement>(null);
   const dataRef = useRef<HomeData | null>(null);
   dataRef.current = data;
@@ -94,6 +96,49 @@ export default function PublicHome({
     const row = rowRef.current;
     if (!row) return;
     row.scrollBy({ left: direction * row.clientWidth * 0.85, behavior: "smooth" });
+  }
+
+  async function removeProgress(path: string) {
+    setActionError("");
+    try {
+      const res = await fetch(`/api/watch?path=${encodeURIComponent(path)}`, {
+        method: "DELETE",
+      });
+      if (!res.ok) {
+        const body = await res.json().catch(() => ({}));
+        throw new Error(body.error || "Could not remove this entry");
+      }
+      setData((current) =>
+        current
+          ? {
+              ...current,
+              continueWatching: current.continueWatching.filter((item) => item.path !== path),
+            }
+          : current,
+      );
+    } catch (removeError) {
+      setActionError(
+        removeError instanceof Error ? removeError.message : "Could not remove this entry",
+      );
+    }
+  }
+
+  async function clearProgress() {
+    if (!window.confirm("Clear all Continue watching entries?")) return;
+    setActionError("");
+    try {
+      const res = await fetch("/api/watch?all=1", { method: "DELETE" });
+      if (!res.ok) {
+        const body = await res.json().catch(() => ({}));
+        throw new Error(body.error || "Could not clear Continue watching");
+      }
+      setData((current) => (current ? { ...current, continueWatching: [] } : current));
+      setEditingWatch(false);
+    } catch (clearError) {
+      setActionError(
+        clearError instanceof Error ? clearError.message : "Could not clear Continue watching",
+      );
+    }
   }
 
   if (loading) {
@@ -222,12 +267,27 @@ export default function PublicHome({
         </div>
       ) : null}
 
+      {actionError ? <div className="banner">{actionError}</div> : null}
+
       {continueWatching.length > 0 ? (
         <section className="home-section">
           <div className="section-head">
             <div>
               <h2>Continue watching</h2>
               <p>Pick up where you left off</p>
+            </div>
+            <div className="section-actions">
+              {editingWatch ? (
+                <button className="btn small danger" onClick={() => void clearProgress()}>
+                  Clear all
+                </button>
+              ) : null}
+              <button
+                className="btn small ghost"
+                onClick={() => setEditingWatch((value) => !value)}
+              >
+                {editingWatch ? "Done" : "Edit"}
+              </button>
             </div>
           </div>
           <div className="movie-row">
@@ -237,32 +297,49 @@ export default function PublicHome({
                   ? Math.min(100, (video.position / video.duration) * 100)
                   : 0;
               return (
-                <button className="movie-card" key={video.path} onClick={() => onOpen(video)}>
-                  <div className="movie-thumb">
-                    <VideoIcon className="movie-fallback" width={26} height={26} />
-                    <img
-                      src={thumb(video.path, refreshToken)}
-                      alt=""
-                      loading="lazy"
-                      onError={(event) => {
-                        event.currentTarget.style.display = "none";
-                      }}
-                    />
-                    <span className="movie-play">▶</span>
-                    {pct > 0 ? (
-                      <span className="movie-progress" aria-hidden="true">
-                        <span style={{ width: `${pct}%` }} />
-                      </span>
-                    ) : null}
-                  </div>
-                  <div className="movie-name" title={video.name}>
-                    {video.name.replace(/\.[^.]+$/, "")}
-                  </div>
-                  <div className="movie-meta">
-                    {pct > 0 ? `${Math.round(pct)}% watched` : "Resume"} ·{" "}
-                    {parentLabel(video.path)}
-                  </div>
-                </button>
+                <div className="movie-item" key={video.path}>
+                  <button
+                    className="movie-card"
+                    onClick={() => {
+                      if (!editingWatch) onOpen(video);
+                    }}
+                  >
+                    <div className="movie-thumb">
+                      <VideoIcon className="movie-fallback" width={26} height={26} />
+                      <img
+                        src={thumb(video.path, refreshToken)}
+                        alt=""
+                        loading="lazy"
+                        onError={(event) => {
+                          event.currentTarget.style.display = "none";
+                        }}
+                      />
+                      <span className="movie-play">▶</span>
+                      {pct > 0 ? (
+                        <span className="movie-progress" aria-hidden="true">
+                          <span style={{ width: `${pct}%` }} />
+                        </span>
+                      ) : null}
+                    </div>
+                    <div className="movie-name" title={video.name}>
+                      {video.name.replace(/\.[^.]+$/, "")}
+                    </div>
+                    <div className="movie-meta">
+                      {pct > 0 ? `${Math.round(pct)}% watched` : "Resume"} ·{" "}
+                      {parentLabel(video.path)}
+                    </div>
+                  </button>
+                  {editingWatch ? (
+                    <button
+                      className="movie-remove"
+                      title="Remove from Continue watching"
+                      aria-label="Remove from Continue watching"
+                      onClick={() => void removeProgress(video.path)}
+                    >
+                      ×
+                    </button>
+                  ) : null}
+                </div>
               );
             })}
           </div>

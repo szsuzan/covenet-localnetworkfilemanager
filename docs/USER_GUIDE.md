@@ -198,8 +198,8 @@ Click a file to open the viewer.
 
 | Type | What you can do |
 |---|---|
-| Video | Play/pause, seek, volume, playback speed, picture-in-picture, fullscreen, keyboard controls; resumes where you stopped; sidecar subtitles appear in the player menu when a `.srt`/`.vtt` sits next to the video |
-| Photo | Zoom, pan, rotate, previous/next, slideshow |
+| Video | Plays automatically (muted first if the browser blocks sound), play/pause, seek, volume, playback speed, picture-in-picture, fullscreen, keyboard controls; resumes where you stopped; sidecar subtitles appear in the player menu when a `.srt`/`.vtt` sits next to the video |
+| Photo | Swipe left/right on a phone (or use the arrows) to move through photos **and videos** in the folder; zoom, pan, rotate, slideshow |
 | PDF | Page navigation, zoom, fullscreen |
 | Audio | Play with standard browser controls |
 | Text | Read the file in the browser |
@@ -222,6 +222,8 @@ player is open; click the video first if the page has focus elsewhere.
 - Video progress is saved per account and offered again on the next play; the
   home page also has a **Continue watching** row. Progress is cleared
   automatically near the end of a video.
+- On **Continue watching**, choose **Edit** to remove individual entries or
+  **Clear all** to empty the row.
 
 ## Trash
 

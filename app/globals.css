@@ -2915,6 +2915,43 @@ html[data-theme="light"] .viewer {
   scroll-snap-align: start;
 }
 
+.movie-item {
+  position: relative;
+  flex: 0 0 258px;
+  min-width: 0;
+  scroll-snap-align: start;
+}
+
+.movie-item .movie-card {
+  flex: none;
+  width: 100%;
+  scroll-snap-align: none;
+}
+
+.movie-remove {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  z-index: 3;
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border: 1px solid rgba(255, 255, 255, 0.25);
+  border-radius: 50%;
+  background: var(--glass);
+  color: #fff;
+  font-size: 18px;
+  line-height: 1;
+  cursor: pointer;
+  backdrop-filter: blur(8px);
+}
+
+.movie-remove:hover {
+  background: var(--danger);
+  border-color: transparent;
+}
+
 .movie-thumb {
   position: relative;
   display: grid;
@@ -3320,6 +3357,10 @@ html[data-theme="light"] .home-art-tile {
   }
 
   .movie-card {
+    flex-basis: 168px;
+  }
+
+  .movie-item {
     flex-basis: 168px;
   }
 
