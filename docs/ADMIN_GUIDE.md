@@ -40,9 +40,17 @@ grants from the folder's **Share** dialog.
 
 Users can also create **temporary links** for files or folders (1 hour, 24 hours
 or 7 days). These are anonymous bearer links: anyone who can reach the server and
-has the URL can view or download until it expires. The admin UI does not list or
-create them; owners revoke them from the item's **Temporary link** dialog, and
-disabling or deleting the account removes them.
+has the URL can view or download until it expires. The link dialog shows a QR
+code for phone sharing. Owners can review and revoke every active link on the
+**Links** page. Disabling or deleting an account removes its links.
+
+Public links opened inside Messenger, WhatsApp, Instagram and similar apps show
+a blocking **Open in default browser** gate, because those WebViews usually block
+downloads. iOS cannot be forced into Safari, so the gate also offers copy/share
+instructions.
+
+Only an admin can use **Empty trash**. Individual permanent deletion from trash
+requires the item's creator or an admin.
 
 ## Create and manage accounts
 
@@ -66,6 +74,12 @@ Give the password to the user through a safe channel. They can change it in
 | **Can upload** | Allows file/folder/camera uploads and file changes; turning it off makes the account read-only (no New folder, Copy, Move, Delete, uploads or trash restore/delete) |
 
 Every admin can change every account; there is no separate "super admin" role.
+
+Deletion follows ownership: a Public file or folder can be moved to trash only by
+the user who created it or by an admin. Private items can be deleted only by their
+owner; admins cannot browse another user's Private folder. Public items created
+before ownership tracking have no owner record and are admin-only. Only an admin
+can empty the whole trash.
 
 ### Reset a password
 
@@ -91,11 +105,16 @@ account's security.
 Deletion is destructive from the user's perspective. Confirm the username before
 continuing.
 
-## Account security
+## Account security and profile
 
-Every user, including admins, can open **Account security** to:
+Every user, including admins, can open **Profile** to change their display name,
+short bio and avatar (PNG/JPEG/WebP up to 4 MB; stored as a 256×256 WebP). The
+avatar and display name appear in the sidebar and user menu. The username itself
+cannot be changed because it maps to the Private storage path.
 
-- change their password;
+**Account security** remains the place to:
+
+- change the password;
 - enable/disable TOTP 2FA;
 - sign out all sessions.
 
@@ -193,9 +212,11 @@ The filesystem is the source of truth:
 ```
 
 The database and caches live in `data/`. See [Operations](OPERATIONS.md#backups)
-for backup and restore. The current backup destination is on the same disk, so
-it does not protect against disk failure; use an external, encrypted destination
-for real backups.
+for backup and restore. The current backup destination is on the same
+LUKS-encrypted volume, so it does not protect against disk failure; use an
+external, encrypted destination for real backups. The backup script covers
+storage and the database; keep `.env.local`, Caddy TLS data and `~/.cloudflared/`
+in a separate encrypted copy.
 
 ## Security checklist for admins
 
@@ -207,7 +228,6 @@ for real backups.
 - [ ] Keep the OS, Node, ffmpeg, ImageMagick and npm packages updated.
 - [ ] Verify backups can be restored, not only that they run.
 - [ ] Apply the UFW rules in [Operations](OPERATIONS.md#firewall) and use SSH key authentication; see [Security](../SECURITY.md).
-- [ ] If a Cloudflare tunnel is used, expose only `/s/*`, `/_next/*` and static
-      assets; protect the app with Cloudflare Access or keep it LAN/Tailscale-only.
+- [ ] Keep the Cloudflare tunnel pointed at `127.0.0.1:3100`, review WAF/managed rules and rate limits, and consider Cloudflare Access for `/admin`.
 - [ ] Verify `files/latest` after backups; Empty trash does not remove
-      deleted-account archives.
+      deleted-account archives. Run a restore drill and keep an off-disk copy.

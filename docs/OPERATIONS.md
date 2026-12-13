@@ -11,16 +11,19 @@ For user and admin behavior see the [User guide](USER_GUIDE.md) and
 </p>
 
 ```
-client
+LAN / Tailscale client
   │  HTTPS :3000  (plain HTTP gets a 308 redirect)
   ▼
 Caddy  ──  TLS, static certificate, security headers, reverse proxy
   │  127.0.0.1:3100
   ▼
 Next.js  ──  app, APIs, streaming, thumbnails, HLS jobs
-  ├── SQLite        data/app.db (users, sessions, shares, links, audit)
+  ├── SQLite        data/app.db (users, sessions, shares, links, owners, audit)
   ├── /srv/cove/files/{Public,Private}  (Private grants are read-only)
-  └── data/{uploads,thumbs,hls,trash}
+  └── data/{uploads,thumbs,previews,avatars,hls,trash}
+
+Public client ── HTTPS ── Cloudflare edge (WAF/TLS)
+                            └── cloudflared tunnel ── 127.0.0.1:3100
 ```
 
 Only Caddy listens on the network. Next is loopback-only. Caddy's built-in
@@ -28,12 +31,18 @@ Only Caddy listens on the network. Next is loopback-only. Caddy's built-in
 URL over HTTPS; there is no separate HTTP port and no mux process.
 
 Caddy only proxies the app for loopback, private LAN, Tailscale and the current
-LAN IPv6 prefix. Direct public IPv6/IPv4 clients receive `404`. Set the current
+LAN IPv6 prefix. Direct public IPv6/IPv4 is blocked by UFW; Caddy would also
+return `404` to a non-local source if it were reachable. Set the current
 LAN IPv6 prefix in the `cove-caddy` unit (`Environment=LAN_IPV6_PREFIX=.../64`)
 after a network change; the repository default only trusts ULA/link-local.
-If you use a Cloudflare Tunnel for public link sharing, target Next directly but
-restrict ingress to `/s/*`, `/_next/*` and `covenet-icon.png`/`icon.png`/`favicon.ico`;
-never expose `/login`, `/api`, `/admin` or `/files` through it.
+
+The installed host also exposes the whole public hostname `cove.example.com`
+through a Cloudflare Tunnel that points at `http://127.0.0.1:3100` (Next
+directly). Cloudflare provides edge TLS, WAF/managed rules, Bot Fight Mode and
+rate limits. Direct public origin ports remain blocked by UFW; do not add a
+public `3000`/`443` rule. The tunnel bypasses Caddy, so Caddy's `request_body`
+limit and private-IP filter do not apply to public traffic; Next enforces the
+upload/login caps itself.
 
 <p align="center">
   <img src="assets/trust-boundaries.svg" alt="CoveNet trust boundaries" width="100%">
@@ -44,7 +53,9 @@ never expose `/login`, `/api`, `/admin` or `/files` through it.
 - Linux with systemd user services and linger enabled.
 - Node.js 20.9+ and npm (tested with Node 26).
 - `ffmpeg`/`ffprobe` for video metadata, HLS and thumbnails.
-- ImageMagick (`magick` or `convert`) for HEIC/TIFF previews.
+- ImageMagick (`magick` or `convert`) for HEIC/TIFF previews. Its HEIC delegate
+  needs `libheif` (`sudo pacman -S libheif`); without it, HEIC thumbnails and
+  previews fail with `no decode delegate`.
 - `pdftoppm` (poppler) for PDF thumbnails.
 - Caddy with the `http_redirect` listener wrapper (tested with 2.11.7).
 - `rsync` and `sqlite3` for backups.
@@ -119,13 +130,15 @@ chmod 700 /srv/cove/files
 
 ## Services
 
-Both units are user-level and enabled at boot:
+The units are user-level and enabled at boot (`cloudflared-cove` only when the
+public hostname is used):
 
 ```bash
-systemctl --user status fileshare cove-caddy
-systemctl --user restart fileshare     # after a build
-systemctl --user restart cove-caddy    # after a certificate change
-journalctl --user -u fileshare -u cove-caddy -n 100 --no-pager
+systemctl --user status fileshare cove-caddy cloudflared-cove
+systemctl --user restart fileshare          # after a build
+systemctl --user restart cove-caddy         # after a certificate change
+systemctl --user restart cloudflared-cove   # after tunnel ingress changes
+journalctl --user -u fileshare -u cove-caddy -u cloudflared-cove -n 100 --no-pager
 ```
 
 `./scripts/deploy.sh` builds the app, restarts `fileshare`, and verifies HTTPS.
@@ -147,10 +160,15 @@ ss -ltnp | grep -E ':3000|:3100'
 curl -s -o /dev/null -w '%{http_code} %{redirect_url}\n' http://127.0.0.1:3000/login
 curl -s --cacert public/cove-ca.crt -o /dev/null -w '%{http_code}\n' \
   https://127.0.0.1:3000/login
+curl -s -o /dev/null -w '%{http_code}\n' https://cove.example.com/login
+systemctl --user is-active fileshare cove-caddy cloudflared-cove
+test -e /home/user/Backups/Cove/last-backup.txt && cat /home/user/Backups/Cove/last-backup.txt
 ```
 
-Expected: HTTP `308` to `https://…:3000/login`; HTTPS `200`. Port `3000` belongs
-to Caddy, `3100` to Next, and `3100` must not be reachable from the LAN.
+Expected: HTTP `308` to `https://…:3000/login`; LAN and public HTTPS `200`;
+all three services `active`; the backup timestamp is younger than two days.
+Port `3000` belongs to Caddy, `3100` to Next, and `3100` must not be reachable
+from the LAN.
 
 ## Certificate and CA
 
@@ -171,9 +189,9 @@ What the script does:
 - restarts `cove-caddy`.
 
 Re-run it after a LAN/Tailscale address change and before expiry. The private key
-is mode `600` under `data/`; keep it there. HSTS is intentionally not enabled
-until every client trusts the CA, so a certificate warning does not lock clients
-out of the site.
+is mode `600` under `data/`; keep it there. HSTS is enabled
+(`max-age=15552000`), so LAN clients must trust the CA; the public hostname uses
+Cloudflare's certificate and is unaffected.
 
 ### Trust the CA on a client
 
@@ -264,6 +282,23 @@ that prefix. Do not open SSH on the hotspot. UFW prints separate IPv4/IPv6 rules
 and port 3000 has both TCP and UDP (HTTP/3), so several `3000` lines are expected;
 they are not duplicates.
 
+For faster Tailscale direct connections (optional):
+
+```bash
+sudo ufw allow 41641/udp comment 'Tailscale direct'
+```
+
+The installed host currently keeps a broad VirtualBox rule
+(`allow in on vboxnet0`). That lets any VM on the host-only network reach every
+host port, including Caddy on `3000` and SSH. If VMs are trusted this is
+acceptable; otherwise restrict it to `3000`/`22` or remove it. The interface is
+not present when VirtualBox is not running.
+
+The installed host currently has **no LAN IPv6 UFW rules** (only Tailscale and
+hotspot IPv6). If `HOST.local` resolves to IPv6 on a phone, add the current
+prefix or use the IPv4/Tailscale URL. Also update `LAN_IPV6_PREFIX` in the
+`cove-caddy` unit; a stale prefix makes Caddy return `404` for LAN IPv6 clients.
+
 Do not forward port 3000 from the internet. Confirm the result with:
 
 ```bash
@@ -305,28 +340,41 @@ Retention sorts snapshots by the timestamp in the directory name, because
 `rsync -a` preserves the source root's mtime. The script also verifies the new
 snapshot and that `files/latest` resolves before reporting success.
 
-The current destination is the **same disk**. Point it at an external/NAS mount
-and use an encrypted repository (restic/borg) for real protection. Backups
-contain private files.
+The current destination is the **same LUKS-encrypted volume** as `/home`; it
+protects against accidental deletion but not disk loss. The script backs up
+`STORAGE_ROOT` and the database only. Keep `.env.local`, `deploy/Caddyfile`, the
+Caddy TLS data and `~/.cloudflared/` in a separate encrypted copy. Point the
+destination at an external/NAS mount and use an encrypted repository
+(restic/borg) for real protection. Backups contain private files.
 
 Check backups:
 
 ```bash
 systemctl --user list-timers fileshare-backup.timer
 journalctl --user -u fileshare-backup -n 50 --no-pager
-ls -la /srv/cove/backups
-test -d /srv/cove/backups/files/latest && echo latest-ok
-find /srv/cove/backups -type d -exec chmod 700 {} +
+ls -la /home/user/Backups/Cove
+test -e /home/user/Backups/Cove/last-backup.txt && cat /home/user/Backups/Cove/last-backup.txt
+find /home/user/Backups/Cove -type d -exec chmod 700 {} +
 ```
+
+A healthy run has a `last-backup.txt` younger than two days and a
+`files/latest` directory that resolves.
 
 ### Restore outline
 
 1. Stop the app: `systemctl --user stop fileshare cove-caddy`.
 2. Restore the desired `files/<timestamp>/` snapshot to `STORAGE_ROOT`.
 3. Restore the matching `db/app-<timestamp>.db` to `data/app.db`.
-4. Fix ownership/permissions (`data/` 700, database 600, `.env.local` 600).
-5. Start `fileshare` and `cove-caddy`.
-6. Verify login, Public/Private browsing, and a video.
+4. Restore `.env.local` and permissions (`data/` 700, database 600,
+   `.env.local` 600).
+5. Restore Caddy TLS data and `~/.cloudflared/` (or re-issue the certificate and
+   recreate the tunnel), then start `fileshare`, `cove-caddy` and
+   `cloudflared-cove`.
+6. Verify login, Public/Private browsing, a video and a public link.
+
+The certificate and tunnel credentials live outside the backup; keep a separate
+encrypted copy or regenerate them with `./deploy/issue-cert.sh` and the tunnel
+dashboard.
 
 The certificate lives outside the backup; regenerate it with
 `./deploy/issue-cert.sh` if the machine changes.
@@ -341,7 +389,12 @@ npm audit
 ```
 
 Read the diff before replacing a live build. After an update, verify the login,
-Public and Private spaces, uploads, video playback and PDF preview.
+Public and Private spaces, uploads, video playback, subtitle tracks and PDF
+preview.
+
+Rollback: `git revert <bad-commit>` (or `git checkout <previous-commit> -- .`),
+`npm ci`, then `./scripts/deploy.sh`. Keep the previous database backup; schema
+changes are additive but downgrading the app may ignore newer columns.
 
 ## Troubleshooting
 

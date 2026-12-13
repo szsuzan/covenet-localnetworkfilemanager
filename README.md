@@ -47,6 +47,8 @@ See [trust boundaries](docs/assets/trust-boundaries.svg) and
 
 - **https://HOST.local:3000** (mDNS — follows IP changes on the same LAN)
 - Current LAN address: **https://LAN-IP:3000**
+- Public: **https://cove.example.com** (Cloudflare Tunnel: app login,
+  APIs and `/s/<token>` links). Direct public IP/SSH stays blocked by UFW.
 - Port 3000 serves **HTTPS**; plain `http://` gets a `308` redirect to the same
   URL over HTTPS. UFW allows 3000 from `LAN-SUBNET`, `tailscale0` and the
   hotspot subnet. The manual UFW commands are in
@@ -181,42 +183,49 @@ at least 8 characters and 3 of: lowercase, uppercase, numbers, symbols.
 
 - Public space (everyone) and per-user Private space (owner only)
 - Share a Private folder read-only with selected users through **Shared with me**
-- Temporary links for files and folders that expire after 1 hour, 24 hours or 7 days; files can be viewed or streamed, folders browsed with thumbnails and downloaded as ZIP
-- Grid/list browsing, breadcrumbs, filename search, recent uploads, favorites
+- Temporary links for files and folders that expire after 1 hour, 24 hours or 7 days; files can be viewed or streamed, folders browsed with thumbnails and downloaded as ZIP; QR code and an **Active links** page
+- Public links opened inside Messenger/WhatsApp/Instagram/etc. get a full-screen **Open in default browser** gate
+- Grid/list browsing, breadcrumbs, filename search with type/date filters, recent uploads, favorites
+- Continue watching row on the home page and saved resume position per account
+- Sidecar subtitles (`.srt`/`.vtt`) for videos, converted to WebVTT on the fly
 - Multi-select, bulk ZIP download, folder download as ZIP, move/copy/paste, bulk delete
 - Drag-and-drop, whole-folder and phone-camera uploads; pause/resume/cancel
-- Delete to trash with restore; automatic purge after 30 days
+- Delete to trash with restore and automatic purge after 30 days; only an admin can empty the whole trash
+- Public files can be deleted by their creator or an admin; legacy Public files are admin-only; Private files are owner-only
+- Edit your profile: display name, short bio and avatar
 - Image, folder and PDF thumbnails; image lightbox; video streaming with resume position
 - Automatic HLS transcoding for MKV/HEVC/AVI and other non-native formats
 - Audio, PDF and text preview
 - Admin: users, roles, upload permission, reset password/2FA, storage dashboard,
   cleanup, audit log
-- Dark and light themes; keyboard shortcuts (`/` search, `Ctrl+A` select all,
-  `Delete`, `Esc`)
+- Dark and light themes; responsive layouts and bottom navigation on phones;
+  keyboard shortcuts (`/` search, `Ctrl+A` select all, `Delete`, `Esc`)
 
 ## Security
 
 See [SECURITY.md](SECURITY.md) for the threat model, and
-[SECURITY_AUDIT.md](SECURITY_AUDIT.md) for the latest audit, test matrix and
-remaining actions. Summary:
+[SECURITY_AUDIT.md](SECURITY_AUDIT.md) for the historical audit, test matrix and
+remaining actions (see the 2026-12-13 update at the end for current status). Summary:
 
 - HTTPS on port 3000 (Caddy internal CA); Next is loopback-only on `3100`
+- Public hostname is served through a Cloudflare Tunnel; direct public origin ports stay blocked by UFW
 - Session cookie `__Host-cove`, `Secure`, `HttpOnly`, `SameSite=Lax`; tokens stored hashed
 - 30-day absolute / 7-day idle sessions, max 10 per user, revoke-all
 - bcrypt (cost 12), password policy, forced change of the default password
-- Persisted login throttling (10 failures per account; 40 per IP as well when behind a trusted proxy)
-- Optional TOTP two-factor authentication with QR setup
+- Persisted login throttling (10 per account+IP, 30 per account, 40 per IP) plus Cloudflare edge rate limits
+- Optional TOTP two-factor authentication with QR setup; enable it for every admin
 - CSRF protection via Origin + `Sec-Fetch-Site` checks on every mutation
-- Strict security headers and CSP; `X-Frame-Options`, `nosniff`, no-referrer
+- Strict security headers and CSP; `X-Frame-Options`, `nosniff`, `strict-origin-when-cross-origin` referrer, HSTS
 - Path-traversal and symlink-escape guard on every file operation; private folders isolated per user, including shared-folder symlink roots
 - Private folders can be shared read-only with named users; recipients cannot copy, write or re-share
 - `Can upload` off makes an account read-only at the API and in the UI
-- Optional temporary links for files and folders with a 1-hour, 24-hour or 7-day expiry; tokens are stored hashed and can be revoked
-- Public link pages can be exposed through a restricted Cloudflare tunnel (`/s/*` and static assets only); the login/API/admin stay LAN/Tailscale-only
+- Optional temporary links for files and folders with a 1-hour, 24-hour or 7-day expiry; 256-bit tokens are stored hashed and can be revoked
+- Public links are served from the same Cloudflare hostname as the app; link pages are `no-store` and `noindex`
 - HLS transcodes are access-checked per user and revalidate the source path, so revoked shares stop playback
 - SVG/HTML/XML/JS forced to download (no stored XSS); ZIP skips symlinks and caps file/depth counts
 - Upload chunk, request-body and free-space caps; empty files are supported
 - Audit log of logins, uploads, deletes, admin actions and password/2FA changes
+- No analytics or third-party requests; CSP `connect-src 'self'`
 - Next.js is pinned and audited (`npm audit --omit=dev` = 0)
 
 ## Storage
@@ -231,9 +240,12 @@ Private/<username>/     visible only to that user
 App data lives in `data/`:
 
 ```
-app.db      users, sessions, favorites, watch progress, audit log, throttle
+app.db      users, sessions, favorites, watch progress, public-file owners,
+            audit log, login throttle
+avatars/    uploaded profile photos (WebP)
 uploads/    in-progress chunked uploads
 thumbs/     thumbnail cache
+previews/   converted HEIC/TIFF preview cache
 hls/        transcoded video cache
 trash/      deleted items (30-day retention)
 ```
@@ -267,9 +279,15 @@ CLEANUP_INTERVAL_HOURS=6
 
 `PUBLIC_LINK_ORIGIN` is optional. When set, every temporary link uses this host,
 so links keep working when the laptop changes networks. Use a host that
-resolves from the recipient's device and matches the TLS certificate — for
-example the Tailscale DNS name. Without it, links use the hostname you browse
-with; raw IPs and `localhost` are unstable and warned about in the dialog.
+resolves from the recipient's device and matches the TLS certificate — the
+installed host uses `https://cove.example.com`. Without it, links use
+the hostname you browse with; raw IPs and `localhost` are unstable and warned
+about in the dialog.
+
+`TRUST_PROXY=1` makes the app read the client IP from Caddy's overwritten
+`X-Forwarded-For` on the LAN and from Cloudflare's `cf-connecting-ip` on the
+tunnel; Caddy strips client-supplied `Cf-Connecting-Ip` so a LAN client cannot
+spoof it.
 
 Cleanup runs every 6 hours and on the first page load. Admins can trigger it
 immediately with **Run cleanup**; the admin action also clears the video,
@@ -277,14 +295,16 @@ thumbnail and preview caches. The scheduled run only applies retention limits.
 
 ## Services
 
-The app runs as user-level units: `fileshare` (Next on `127.0.0.1:3100`) and
-`cove-caddy` (TLS on `0.0.0.0:3000`). Both are enabled at boot; linger is on for
+The app runs as user-level units: `fileshare` (Next on `127.0.0.1:3100`),
+`cove-caddy` (TLS on `0.0.0.0:3000`) and, when public links/login are enabled,
+`cloudflared-cove` (Cloudflare Tunnel). They are enabled at boot; linger is on for
 the service user. Only these user units should run; remove any legacy system unit.
 
 ```bash
-systemctl --user status fileshare cove-caddy
-./scripts/deploy.sh                   # build + restart the app
-systemctl --user restart cove-caddy   # after changing the certificate
+systemctl --user status fileshare cove-caddy cloudflared-cove
+./scripts/deploy.sh                       # build + restart the app
+systemctl --user restart cove-caddy       # after changing the certificate
+systemctl --user restart cloudflared-cove # after changing tunnel ingress
 ```
 
 The backup timer is also user-level and active:
@@ -301,17 +321,20 @@ journalctl --user -u fileshare-backup -n 20
 copy, keeps 14 runs, and runs daily at 03:30 via `fileshare-backup.timer`:
 
 ```
-/srv/cove/backups/
+/home/user/Backups/Cove/          # installed host; configure BACKUP_DEST
 ├── files/<timestamp>/ + latest -> …
 ├── db/app-<timestamp>.db
 └── last-backup.txt
 ```
 
-This is **the same disk**. Point `BACKUP_DEST` in
-`~/.config/systemd/user/fileshare-backup.service` at an external/NAS mount for real
-protection, then `systemctl --user daemon-reload && systemctl --user restart fileshare-backup.timer`.
-Backups contain private files, so use an encrypted destination (e.g. restic) for
-off-site copies.
+The installed destination is on the **same LUKS-encrypted volume** as `/home`;
+it protects against accidental deletion but not disk loss. Point `BACKUP_DEST` in
+`~/.config/systemd/user/fileshare-backup.service` at an external/NAS mount for
+real protection, then `systemctl --user daemon-reload && systemctl --user restart fileshare-backup.timer`.
+The script backs up `STORAGE_ROOT` and the database only; keep `.env.local`,
+`deploy/Caddyfile`, the Caddy TLS data and `~/.cloudflared/` in a separate
+encrypted copy so a bare-metal restore is possible. Backups contain private
+files; use an encrypted destination (e.g. restic) for off-site copies.
 
 ## Development
 
@@ -334,12 +357,17 @@ lib/loginGuard.ts  persisted login throttling
 lib/totp.ts        TOTP generation/verification
 lib/audit.ts       audit log writes
 lib/paths.ts       Public/Private mapping + traversal guard
+lib/owners.ts      Public file ownership for owner/admin deletion
 lib/trash.ts       trash/restore/purge
+lib/subs.ts        sidecar .srt/.vtt discovery and WebVTT conversion
 lib/transcode.ts   HLS queue
 lib/cleanup.ts     retention jobs
 app/api/stream     range streaming + inline-content hardening
 app/api/upload     chunked uploads
-components/        FileBrowser, Viewer, VideoPlayer, SecurityPanel, AdminPanel
+app/api/subs       private video subtitle tracks
+app/s/[token]/subs public video subtitle tracks
+components/        FileBrowser, Viewer, VideoPlayer, SecurityPanel, AdminPanel,
+                   ProfilePanel, LinksPanel, InAppGate
 deploy/Caddyfile      TLS reverse proxy
 deploy/issue-cert.sh  refresh the CA-signed certificate (after IP changes)
 scripts/backup.sh     hardlink snapshot backup

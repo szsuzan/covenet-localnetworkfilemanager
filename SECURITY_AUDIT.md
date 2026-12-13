@@ -1,5 +1,12 @@
 # CoveNet security & functionality audit
 
+> **Historical (2026-11-02).** Some statements below were true then but have
+> since changed: the Cloudflare tunnel now serves the whole public hostname
+> (login, API and `/s/*`), UFW is active, full-disk encryption is enabled, the
+> portfolio tracker was removed, and Public deletion is now owner-or-admin.
+> See [SECURITY.md](SECURITY.md) for the current posture. A 2026-12-13 review
+> update is at the end of this file.
+
 Date: 2026-11-02  
 Scope: application code, HTTP APIs, authentication, file handling, uploads,
 archives, media processing, dependencies, system service, firewall and ports.
@@ -176,3 +183,31 @@ admin, cleanup, TLS/tunnel exposure, backups, dependencies.
   for the password. Low impact with a hijacked session.
 - No rate limit per user for search/recent/thumb/media; ZIP/HLS caps reduce the
   worst cases.
+
+## 2026-12-13 review update
+
+- **Removed:** the portfolio visitor tracker (`components/PortfolioTracker.tsx`,
+  `cove_visit_session`/`cove_visit_paths`, `example.com/api/visit`).
+  CSP is now `connect-src 'self'`; no analytics requests are made.
+- **Public exposure:** the Cloudflare Tunnel serves the whole
+  `cove.example.com` hostname (login, API, `/s/*`) and points at
+  `127.0.0.1:3100`. Direct public origin ports remain blocked by UFW.
+  Cloudflare edge rate limits were confirmed (`429` after a burst); Bot Fight
+  Mode is enabled.
+- **UFW:** active with default-deny, LAN/hotspot/Tailscale rules, SSH scoped to
+  LAN/Tailscale, and Tailscale direct `41641/udp`. `vboxnet0` still has a broad
+  allow (kept by owner) and should be narrowed if VMs are untrusted.
+- **New authorization:** Public file/folder deletion is limited to the creator
+  or an admin (`public_owners`); Private is owner-only; Empty trash is admin-only.
+- **New features:** profile display name/bio/avatar, Links page + QR, sidecar
+  subtitles, continue watching, search type/date filters, sort direction, and an
+  in-app browser gate for public links.
+- **Backups:** latest snapshot has a consistent DB (`integrity_check=ok`), but it
+  is on the same LUKS volume. The script covers storage + DB only; configuration
+  and tunnel credentials need a separate encrypted copy.
+- **Still open:** dedicated service user (`sz` is in `docker`, `disk`, `wheel`);
+  2FA setup/disable does not require the current password; `admin` has no TOTP;
+  private media/thumbnail browser cache survives logout; login body limit is
+  bypassable with chunked transfer; no `/api/health`, CI or restore drill.
+- **HEIC:** `imagemagick` needs `libheif`; without it, HEIC thumbnails/previews
+  show placeholders. `sudo pacman -S libheif` and restart `fileshare`.

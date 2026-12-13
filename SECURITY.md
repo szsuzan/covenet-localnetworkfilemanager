@@ -1,11 +1,14 @@
 # Security model
 
-CoveNet is designed for a **trusted private LAN** with a small number of known users.
-The app, login and APIs are LAN/Tailscale-only. An optional Cloudflare tunnel may
-expose **only temporary link pages** (`/s/*` and static assets); it must never
-expose `/login`, `/api`, `/admin` or the app shell.
+CoveNet is designed for a **trusted private network** with a small number of known users.
+The installed host exposes the app, login, APIs and public link pages on
+`https://cove.example.com` through a Cloudflare Tunnel. Cloudflare
+terminates public TLS and applies WAF, Bot Fight Mode and rate limits; direct
+public origin ports stay blocked by UFW. CoveNet still enforces its own login,
+session and file authorization for every request.
 
-> See [SECURITY_AUDIT.md](SECURITY_AUDIT.md) for the latest test matrix and actions.
+> The sections below describe the current posture. See
+> [SECURITY_AUDIT.md](SECURITY_AUDIT.md) for the historical test matrix.
 >
 > **Current deployment: HTTPS on port 3000.** Caddy terminates TLS and proxies
 > to Next on `127.0.0.1:3100`. Plain `http://` is redirected to HTTPS with a
@@ -20,84 +23,102 @@ expose `/login`, `/api`, `/admin` or the app shell.
 
 | Area | Control |
 |---|---|
-| Transport | TLS on port 3000 (Caddy internal CA); plain HTTP gets a `308` redirect; Next listens only on loopback `3100`; Tailscale adds WireGuard |
+| Transport | Public TLS at Cloudflare; LAN TLS on port 3000 from Caddy's internal CA; plain HTTP gets a `308`; Next listens only on loopback `3100`; Cloudflare tunnel points at `127.0.0.1:3100`; direct public origin blocked by UFW |
 | Sessions | `__Host-cove` cookie: `Secure`, `HttpOnly`, `SameSite=Lax`; SHA-256 token hashes, 30-day absolute + 7-day idle expiry, 10-session cap, revoke-all |
 | Passwords | bcrypt cost 12, minimum 8 chars with 3 character classes, no username, small common-password blocklist, forced change of the seeded default |
-| Login | Generic errors, dummy-hash timing equalisation, persisted throttling (10 per account; 40 per IP via Caddy's overwritten `X-Forwarded-For`), 15-minute lock |
-| Second factor | Optional TOTP (SHA-1, 6 digits, 30 s, ±1 window), QR/secret setup, admin reset |
+| Login | Generic errors, dummy-hash timing equalisation, persisted throttling (10 per account+IP, 30 per account, 40 per IP), 15-minute lock, plus Cloudflare edge rate limits |
+| Second factor | Optional TOTP (SHA-1, 6 digits, 30 s, ±1 window), QR/secret setup, admin reset. Enable it for every admin and verify in the Admin user list |
 | CSRF | SameSite=Lax plus `Origin`/`Sec-Fetch-Site` validation on every mutation |
-| Browser | CSP, nosniff, SAMEORIGIN framing, `strict-origin-when-cross-origin` referrer (portfolio attribution), Permissions-Policy, COOP/CORP, no `X-Powered-By` |
-| Analytics | Optional, public hostname only: top-level route, device/OS/UA, sanitized referrer origin, random per-tab session ID. No cookies, tokens, filenames, query strings or fragments; failures are ignored |
+| Browser | CSP `connect-src 'self'`, nosniff, SAMEORIGIN framing, `strict-origin-when-cross-origin` referrer, HSTS, Permissions-Policy, COOP/CORP, no `X-Powered-By` |
+| Public exposure | Cloudflare Tunnel serves the whole hostname (login, APIs, `/s/*` links); Cloudflare WAF, Bot Fight Mode and rate limits sit in front; direct origin ports blocked by UFW |
+| Analytics | None. No visitor tracking, third-party scripts or outbound analytics requests |
 | Files | Canonicalised paths plus realpath checks inside the storage root (symlink escape blocked), chunk and total-size caps |
 | Stored XSS | SVG/HTML/XML/JS/CSS served as `application/octet-stream` with `Content-Disposition: attachment` |
 | Archives | ZIP walker refuses symlinks, so it cannot follow links outside the space |
 | Authorisation | Every API re-checks the session and per-space access; Private paths map to the owner, while read-only shares are checked against explicit grants |
+| File deletion | Public items can be deleted only by their creator or an admin (`public_owners`); Private items only by the owner; legacy Public items without an owner record are admin-only. Empty trash is admin-only |
 | Sharing | Private folders can be shared read-only with selected active users; recipients can stream/preview/download but cannot copy, write or re-share, and owner rename/move/delete revokes the grant |
 | Read-only accounts | `can_upload=0` blocks file mutations, uploads and trash restore/delete at the API and hides the controls |
-| Public links | Temporary bearer links for files and folders, 1 hour to 7 days. Tokens are stored as SHA-256 hashes; paths are re-resolved inside the linked root with traversal and symlink checks. File previews are inline only for a safe extension allowlist (plus MOV video), downloads are forced attachments, and folder listings/ZIPs skip hidden files and symlinks. Thumbnails are generated from resolved targets only. Disabling the owner, renaming/moving/deleting the item or expiry revokes access |
+| Public links | 256-bit bearer links for files and folders, 1 hour to 7 days. Tokens are stored as SHA-256 hashes; paths are re-resolved inside the linked root with traversal and symlink checks. File previews are inline only for a safe extension allowlist (plus MOV video), downloads are forced attachments, and folder listings/ZIPs skip hidden files and symlinks. Pages are `no-store` and `noindex`; disabling the owner, renaming/moving/deleting the item or expiry revokes access |
 | Audit | Logins, failures, uploads, deletes/restores, admin changes, password and 2FA events |
 
 ## Residual risks (accepted)
 
-1. **Local CA onboarding.** New devices see a certificate warning until they
-   install `cove-ca.crt` as a trusted root. A user who clicks through the warning
-   instead is exposed to LAN interception. HSTS is intentionally not enabled yet
-   so a client is not locked out before the CA is installed; add it after all
-   clients trust the CA.
-2. **The TLS certificate is static.** It is valid for 397 days and must be
+1. **Local CA onboarding (LAN).** LAN devices see a certificate warning until
+   they install `cove-ca.crt` as a trusted root. HSTS is sent with
+   `max-age=15552000`; the public hostname uses a valid Cloudflare certificate,
+   so it is unaffected. A user who clicks through the LAN warning is exposed to
+   LAN interception.
+2. **The LAN TLS certificate is static.** It is valid for 397 days and must be
    refreshed with `./deploy/issue-cert.sh` before expiry, or after a LAN/Tailscale
    IP change. Caddy's root CA is valid until 2036.
 3. **Admin can reset passwords and 2FA**, and therefore can sign in as any user.
    This is inherent to a single-admin system; private folders are private from other
    *users*, not from the server operator.
-4. **The app runs as the service user** with a NOPASSWD rule for the hotspot helper. A
-   code-execution bug in Next.js, ffmpeg, ImageMagick or PDF.js could reach the
-   user's home directory and the CA key. It cannot gain root directly, but the
-   blast radius is large; a dedicated `cove` user is still recommended.
+4. **The app runs as the service user `sz`**, which is in `docker`, `disk`,
+   `wheel` and `wireshark`. A code-execution bug in Next.js, ffmpeg, ImageMagick
+   or PDF.js can therefore escalate to host root (docker group) and read raw
+   disks. A dedicated `cove` user with a hardened systemd unit is the top
+   operational hardening item.
 5. **Shell/root access to the machine reads everything** under `STORAGE_ROOT`.
    Privacy is enforced by the app, not the OS.
 6. **CSP allows `'unsafe-inline'` for scripts/styles** because Next.js injects inline
    bootstrap code. External scripts and objects are still blocked; all user content is
    escaped or forced to download.
-7. **Files are not encrypted at rest.** Full-disk encryption is recommended.
+7. **Full-disk encryption is enabled** (LUKS on the root volume). The app does not
+   add per-file encryption; a running host or the service user can read files.
 8. **No malware scanning.** Uploads are stored as-is; do not run untrusted binaries.
 9. **Sharing is read-only and application-level.** Private folders can be
    granted to named users; recipients can download/copy content, and root can
    still read the underlying files. There are no write grants.
-10. **SSH is still password-authenticated.** UFW now scopes 22 to the LAN and
+10. **SSH is still password-authenticated.** UFW scopes 22 to the LAN and
     Tailscale; use keys before exposing the machine. See
     [Operations](docs/OPERATIONS.md#firewall).
-11. **Backups are on the same disk and unencrypted.** Use an external, encrypted
-    destination.
+11. **Backups are on the same LUKS volume and are not off-site.** Use an
+    external/NAS destination and a separately encrypted repository. The backup
+    script covers storage + database only; `.env.local`, Caddy TLS data and
+    `~/.cloudflared/` need a separate encrypted copy.
 12. **No per-user quota.** A signed-in user can fill the disk.
 13. **Temporary links are bearer tokens.** Anyone who obtains the URL can view
     or download the linked file or folder until it expires. Treat the link as
-    sensitive; it is only as private as the network path (LAN, hotspot or
-    Tailscale).
+    sensitive; link pages are `no-store`/`noindex`, but the URL itself is enough.
+14. **2FA setup does not require the current password.** A live session can
+    replace the TOTP secret and disable 2FA; require a password and existing code
+    before changing a second factor.
+15. **The admin account must have TOTP enabled.** At the 2026-12-13 review it did
+    not; public login was protected by password, app throttling and Cloudflare
+    rate limits only.
+16. **Regression tests and CI are not yet present.** Security fixes are verified
+    manually; a smoke suite is the main engineering gap.
 
 ## Certificates
 
 - `deploy/Caddyfile` serves `https://:3000` with a static certificate and proxies
   to `127.0.0.1:3100`.
+- The public hostname `cove.example.com` is served by Cloudflare; the
+  certificate at the edge is managed automatically and the origin is reached
+  through `cloudflared`, so no public certificate is installed on the host.
 - `deploy/issue-cert.sh` signs a 397-day leaf with Caddy's local root CA. SANs:
   `HOST.local`, `localhost`, `127.0.0.1`, `10.42.0.1`, the current LAN IP, the
   Tailscale IP and the MagicDNS name.
 - The script copies the root CA to `public/cove-ca.crt` and restarts Caddy.
-- Browsers need the root CA once. Keep the root CA private key on the server.
+- Browsers need the root CA once for the LAN host. Keep the root CA private key
+  on the server.
 
 ## Operational checklist
 
-- [ ] Install the CoveNet CA on every client before using it
-- [ ] Enable 2FA for the admin account
+- [ ] Install the CoveNet CA on every LAN client before using it
+- [ ] Enable 2FA for the `admin` account and every admin
 - [ ] Re-run `./deploy/issue-cert.sh` after an IP change and before it expires
 - [ ] Restrict SSH to the LAN/Tailscale and use keys
-- [ ] Point `BACKUP_DEST` at an external, ideally encrypted, destination
-- [ ] Keep the OS, Node, ffmpeg and npm dependencies updated (`npm audit`)
-- [ ] Enable UFW as documented; do not expose port 3000 to the internet
-- [ ] If a Cloudflare tunnel is used, restrict ingress to `/s/*`, `/_next/*` and
-      static assets; protect `/login` with Cloudflare Access instead of exposing it
+- [ ] Point `BACKUP_DEST` at an external, ideally encrypted, destination and run a restore drill
+- [ ] Keep the OS, Node, ffmpeg, ImageMagick and npm dependencies updated (`npm audit`)
+- [ ] Keep UFW enabled; do not expose port 3000 to the internet
+- [ ] Cloudflare tunnel: keep the ingress pointed at `127.0.0.1:3100`, review WAF/managed rules and rate limits, and consider Cloudflare Access for `/admin`
 - [ ] Verify `files/latest` after each backup run and keep one off-disk copy
 - [ ] Review the audit log after adding users or changing roles
+- [ ] Run the app as a dedicated, unprivileged user with a hardened systemd unit
+- [ ] Add regression tests/CI and a `/api/health` + backup-freshness alert
 
 ## Reporting
 

@@ -44,24 +44,29 @@ The left sidebar (or bottom navigation on a phone) has:
 
 | Section | What it shows |
 |---|---|
-| **Home** | A public overview with recent videos, albums and folders |
+| **Home** | A public overview with continue watching, recent videos, albums and folders |
 | **Recent** | Files uploaded recently |
 | **Favorites** | Files and folders you have starred |
 | **Public** | Files every signed-in user can see |
 | **Private** | Your own folder; other users cannot see it |
 | **Shared with me** | Read-only folders other users have shared with you |
 | **Trash** | Deleted items waiting to be restored or purged |
+| **Links** | Every active temporary link you created |
+| **Profile** | Your display name, bio and avatar |
 
 The top bar has search, the grid/list switch, sort order, upload controls and
-your account menu. Search matches file and folder names inside Public and your
-own Private space.
+your account menu. Search matches file and folder names inside Public, your own
+Private space and folders shared with you; results can be filtered by type and
+date.
 
 ### Views and sorting
 
 - Use the grid/list buttons to change the layout.
-- Use the sort menu to sort by name, date or size.
+- Use the sort menu to sort by name, date or size, and the arrow button to reverse
+  the order.
 - Breadcrumbs at the top show where you are; click a crumb to go back.
-- Browser back/forward move through folders normally.
+- Browser back/forward moves through folders, closes an open viewer, and restores
+  or clears the current search.
 
 ## Public and Private spaces
 
@@ -93,8 +98,8 @@ A file or folder can be shared with a link instead of an account:
 1. Open the item in **Public** or your **Private** space.
 2. Use the **Temporary link** action.
 3. Choose **1 hour**, **24 hours** or **7 days**, then **Create link**.
-4. Copy the link and send it. Anyone who can reach CoveNet can use it until it
-   expires, without signing in.
+4. Copy the link or show the QR code, and send it. Anyone who can reach CoveNet
+   can use it until it expires, without signing in.
 
 File links open a page where images, video, audio, PDFs and text files can be
 viewed or streamed directly, with a download button. Folder links open a
@@ -106,29 +111,33 @@ not listed or included.
 builds); otherwise the page shows a generated thumbnail and the download button.
 Formats such as MKV and AVI are shown as a thumbnail only.
 
-Links are read-only. You can revoke one at any time in the same dialog. The full
+Links are read-only. You can revoke one at any time in the same dialog, or from
+the **Links** page, which lists all your active links and their expiry. The full
 URL is shown only when you create it, so copy it then; if you lose it, revoke it
 and create a new one. Expired links stop working, and renaming, moving or
 deleting the item invalidates its links. Shared folders cannot be published this
 way.
 
-“Public” here means anyone who can reach the link page. The app, login and APIs
-stay on the LAN/Tailscale; a host may expose only `/s/*` link pages through a
-restricted tunnel. Links use the stable host configured in `PUBLIC_LINK_ORIGIN`
-(usually the tunnel hostname), so they keep working when the laptop changes
-networks. If the dialog warns that the link uses a raw IP, ask the admin to set
+“Public” here means anyone who can reach the link page. The app and login are
+normally reachable at the LAN/Tailscale address; a host may also expose the whole
+site, including login and `/s/*` links, on a public hostname through a Cloudflare
+tunnel. Links use the stable host configured in `PUBLIC_LINK_ORIGIN` (usually the
+tunnel hostname), so they keep working when the laptop changes networks. If the
+dialog warns that the link uses a raw IP, ask the admin to set
 `PUBLIC_LINK_ORIGIN` or open CoveNet through a stable hostname.
 
 In-app browsers — Messenger, Instagram, WhatsApp and similar — usually block
 file downloads and ignore download headers. If someone opens a link there,
-CoveNet shows an “Opened in an in-app browser” notice with **Open in browser**
-and **Copy link** buttons.
+CoveNet shows a full-screen **Open this link in your browser** gate before the
+content:
 
-On Android, **Open in browser** asks the system to open the link in the default
-browser; whether that is allowed is controlled by the host app. On iOS there is
-no web API that can switch from an in-app browser to Safari, so use the app’s
-⋯ menu → **Open in browser**, or copy the link and paste it into Safari/Chrome.
-A website cannot force those apps to download a file or leave their browser.
+- **Open in default browser** uses an Android intent or a new-window link on iOS.
+- **Copy link** lets the recipient paste it into Safari/Chrome.
+- **Continue in this app** dismisses the gate for that tab.
+
+On iOS, no web API can force a switch from an in-app browser to Safari, so the
+share/⋯ menu or the copied link is the guaranteed fallback. A website cannot
+force those apps to download a file or leave their browser.
 
 ## Upload files
 
@@ -170,7 +179,11 @@ if a large file is rejected.
   choose **Paste** to move them there. Cut items appear faded until pasted.
 - If a name already exists at the destination, a numbered copy is created
   instead of overwriting anything.
-- **Delete** moves items to Trash.
+- **Delete** moves items to Trash. In Public, you can delete only items you created;
+  Private items are yours; legacy Public items without an owner record can be
+  deleted only by an admin.
+- Only admins can **Empty trash**; anyone can restore or permanently delete their
+  own items from it.
 - Select multiple items with the checkboxes, then use **Download ZIP**, **Copy**,
   **Move** or **Delete** in the selection bar.
 - `Ctrl+C`/`Ctrl+X` mark the selection; `Ctrl+V` pastes into the current folder.
@@ -185,7 +198,7 @@ Click a file to open the viewer.
 
 | Type | What you can do |
 |---|---|
-| Video | Play/pause, seek, volume, playback speed, picture-in-picture, fullscreen, keyboard controls; resumes where you stopped |
+| Video | Play/pause, seek, volume, playback speed, picture-in-picture, fullscreen, keyboard controls; resumes where you stopped; sidecar subtitles appear in the player menu when a `.srt`/`.vtt` sits next to the video |
 | Photo | Zoom, pan, rotate, previous/next, slideshow |
 | PDF | Page navigation, zoom, fullscreen |
 | Audio | Play with standard browser controls |
@@ -206,24 +219,31 @@ player is open; click the video first if the page has focus elsewhere.
 
 - Click the star on a file or folder to add it to **Favorites**.
 - **Recent** lists recently uploaded files.
-- Video progress is saved per account and offered again on the next play. It is
-  cleared automatically near the end of a video.
+- Video progress is saved per account and offered again on the next play; the
+  home page also has a **Continue watching** row. Progress is cleared
+  automatically near the end of a video.
 
 ## Trash
 
 Deleting a file moves it to **Trash**; it is not immediately destroyed.
 
 - **Restore** puts the item back.
-- **Delete** from Trash removes it permanently.
-- **Empty trash** removes everything currently in Trash.
+- **Delete** from Trash removes it permanently; only the creator or an admin can
+  do this for a Public item.
+- **Empty trash** permanently removes everything currently in Trash and is
+  available to admins only.
 - Trash is purged automatically after 30 days (configurable by the admin).
 
 Deleting an account archives that user's Private folder in Trash; their Public
 files stay in Public.
 
-## Account and security
+## Profile and security
 
-Open your account menu → **Account security** to:
+Open your account menu → **Profile** to change your display name, short bio and
+avatar (PNG/JPEG/WebP up to 4 MB). Your avatar and display name appear in the
+sidebar and user menu. The username cannot be changed.
+
+Open **Account security** to:
 
 - change your password;
 - enable or disable TOTP two-factor authentication;
@@ -249,7 +269,8 @@ authenticator, an admin must reset 2FA for you.
 
 The layout switches to bottom navigation on narrow screens. Uploads from the
 camera roll and the camera capture button work over HTTPS once the CoveNet CA is
-trusted.
+trusted. The account menu (top-right) opens **Profile**, **Links**, Trash and
+**Account security** on phones.
 
 If a phone warns "no internet" while connected to the laptop hotspot, keep the
 Wi-Fi connection and choose "stay connected"; CoveNet is local-only.
@@ -262,6 +283,7 @@ Wi-Fi connection and choose "stay connected"; CoveNet is local-only.
 | Login does not stick | Make sure the address starts with `https://`; clear old `http://` tabs |
 | `502 Bad Gateway` | Server-side issue; ask the admin to check the CoveNet services |
 | `HOST.local` does not resolve | Use the current IP, or check that mDNS/multicast is allowed on the Wi-Fi |
+| Photos show a placeholder | HEIC/HEIF support may be missing on the server; ask the admin to install `libheif` and restart CoveNet |
 | "Too many attempts" | Wait 15 minutes or ask the admin to clear the lockout |
 | Upload button missing | Ask the admin to enable upload permission |
 
