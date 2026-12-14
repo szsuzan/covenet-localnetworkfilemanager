@@ -181,7 +181,7 @@ curl -s --cacert public/cove-ca.crt -o /dev/null -w '%{http_code}\n' \
   https://127.0.0.1:3000/login
 curl -s -o /dev/null -w '%{http_code}\n' https://cove.example.com/login
 systemctl --user is-active fileshare cove-caddy cloudflared-cove
-test -e /home/user/Backups/Cove/last-backup.txt && cat /home/user/Backups/Cove/last-backup.txt
+test -e $HOME/Backups/Cove/last-backup.txt && cat $HOME/Backups/Cove/last-backup.txt
 curl -fsS http://127.0.0.1:3100/api/health
 systemctl --user list-timers fileshare-health.timer --no-pager
 ```
@@ -359,7 +359,7 @@ The destination is configured in
 Environment=BACKUP_DEST=/srv/cove/backups
 ```
 
-The installed host currently uses `BACKUP_DEST=/home/user/Backups/Cove`. Keep
+The installed host currently uses `BACKUP_DEST=$HOME/Backups/Cove`. Keep
 snapshot directories `700`; the backup contains private files.
 
 Retention sorts snapshots by the timestamp in the directory name, because
@@ -377,7 +377,7 @@ Backups contain private files.
 Verify a backup without copying the whole library:
 
 ```bash
-BACKUP_DEST=/home/user/Backups/Cove ./scripts/restore-drill.sh
+BACKUP_DEST=$HOME/Backups/Cove ./scripts/restore-drill.sh
 ```
 
 It checks the latest symlink, restores the database to a temp file, runs
@@ -389,9 +389,9 @@ Check backups:
 ```bash
 systemctl --user list-timers fileshare-backup.timer
 journalctl --user -u fileshare-backup -n 50 --no-pager
-ls -la /home/user/Backups/Cove
-test -e /home/user/Backups/Cove/last-backup.txt && cat /home/user/Backups/Cove/last-backup.txt
-find /home/user/Backups/Cove -type d -exec chmod 700 {} +
+ls -la $HOME/Backups/Cove
+test -e $HOME/Backups/Cove/last-backup.txt && cat $HOME/Backups/Cove/last-backup.txt
+find $HOME/Backups/Cove -type d -exec chmod 700 {} +
 ```
 
 A healthy run has a `last-backup.txt` younger than two days and a

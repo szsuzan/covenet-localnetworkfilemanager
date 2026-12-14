@@ -365,7 +365,7 @@ journalctl --user -u fileshare-backup -n 20
 copy, keeps 14 runs, and runs daily at 03:30 via `fileshare-backup.timer`:
 
 ```
-/home/user/Backups/Cove/          # installed host; configure BACKUP_DEST
+$HOME/Backups/Cove/          # installed host; configure BACKUP_DEST
 ├── files/<timestamp>/ + latest -> …
 ├── db/app-<timestamp>.db
 └── last-backup.txt
