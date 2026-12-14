@@ -7,6 +7,9 @@ import { assertName, relPath, resolveUserPath, uniqueDestination } from "@/lib/p
 import { ensureThumb } from "@/lib/thumbs";
 import { getMediaMeta } from "@/lib/mediaMeta";
 import { recordHash } from "@/lib/hashes";
+import { allowRequest } from "@/lib/rateLimit";
+import { quotaError } from "@/lib/quota";
+import { invalidateSearchIndex } from "@/lib/searchIndex";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -28,6 +31,9 @@ export async function GET(req: NextRequest) {
 export async function POST(req: NextRequest) {
   const user = await apiUser();
   if (!user) return redirect(req, "/login");
+  if (!allowRequest(`share:${user.id}`, 60, 60_000)) {
+    return redirect(req, "/files?share=too-many");
+  }
 
   const declared = Number(req.headers.get("content-length") || 0);
   if (Number.isFinite(declared) && declared > 1024 * 1024 * 1024) {
@@ -42,6 +48,10 @@ export async function POST(req: NextRequest) {
     .filter((value): value is File => value instanceof File)
     .slice(0, MAX_FILES);
   if (files.length === 0) return redirect(req, "/files");
+
+  const total = files.reduce((sum, file) => sum + (file.size || 0), 0);
+  const overQuota = await quotaError(user, total);
+  if (overQuota) return redirect(req, "/files?share=quota");
 
   try {
     const { abs: dir } = resolveUserPath(user, "private/Shared");
@@ -68,8 +78,8 @@ export async function POST(req: NextRequest) {
       }
       void recordHash(relPath(dest), dest, stat).catch(() => {});
     }
+    invalidateSearchIndex();
     return redirect(req, "/files?path=private%2FShared");
-  } catch {
-    return redirect(req, "/files?share=failed");
+  } catch {    return redirect(req, "/files?share=failed");
   }
 }

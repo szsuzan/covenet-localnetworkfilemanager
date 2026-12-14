@@ -4,6 +4,7 @@ import { apiUser, fail, originOk } from "@/lib/api";
 import { resolveMediaPath } from "@/lib/albums";
 import { relPath } from "@/lib/paths";
 import { cancelTranscode, canUseHls, grantHlsAccess, hlsKey, isKey, startTranscode } from "@/lib/transcode";
+import { allowRequest } from "@/lib/rateLimit";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -12,6 +13,9 @@ export async function POST(req: NextRequest) {
   if (!originOk(req)) return fail("Bad origin", 403);
   const user = await apiUser();
   if (!user) return fail("Not signed in", 401);
+  if (!allowRequest(`hls:${user.id}`, 30, 60_000)) {
+    return fail("Too many video requests. Try again shortly.", 429);
+  }
 
   const body = (await req.json().catch(() => null)) as
     | { path?: string; start?: number }

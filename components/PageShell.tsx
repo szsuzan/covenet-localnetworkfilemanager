@@ -48,19 +48,43 @@ export default function PageShell({
   const [query, setQuery] = useState("");
   const [menuOpen, setMenuOpen] = useState(false);
   const [drawerOpen, setDrawerOpen] = useState(false);
+  const drawerRef = useRef<HTMLElement>(null);
+  const drawerCloseRef = useRef<HTMLButtonElement>(null);
+  const menuBtnRef = useRef<HTMLButtonElement>(null);
   const menuRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     if (!drawerOpen) return;
     const previous = document.body.style.overflow;
     document.body.style.overflow = "hidden";
+    drawerCloseRef.current?.focus();
     const onKey = (event: KeyboardEvent) => {
-      if (event.key === "Escape") setDrawerOpen(false);
+      if (event.key === "Escape") {
+        setDrawerOpen(false);
+        return;
+      }
+      if (event.key !== "Tab" || !drawerRef.current) return;
+      const nodes = Array.from(
+        drawerRef.current.querySelectorAll<HTMLElement>(
+          'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled])',
+        ),
+      );
+      if (nodes.length === 0) return;
+      const first = nodes[0];
+      const last = nodes[nodes.length - 1];
+      if (event.shiftKey && document.activeElement === first) {
+        event.preventDefault();
+        last.focus();
+      } else if (!event.shiftKey && document.activeElement === last) {
+        event.preventDefault();
+        first.focus();
+      }
     };
     window.addEventListener("keydown", onKey);
     return () => {
       document.body.style.overflow = previous;
       window.removeEventListener("keydown", onKey);
+      menuBtnRef.current?.focus();
     };
   }, [drawerOpen]);
 
@@ -93,13 +117,21 @@ export default function PageShell({
 
   return (
     <div className="app-shell">
-      <aside className={`sidebar ${drawerOpen ? "drawer-open" : ""}`}>
+      <aside
+        className={`sidebar ${drawerOpen ? "drawer-open" : ""}`}
+        id="app-drawer"
+        ref={drawerRef}
+        role={drawerOpen ? "dialog" : undefined}
+        aria-modal={drawerOpen ? true : undefined}
+        aria-label="Navigation"
+      >
         <a className="brand sidebar-brand" href="/files">
           <img className="brand-logo" src="/covenet-icon.png" alt="" />
           <span>CoveNet</span>
         </a>
         <button
           className="icon-btn drawer-close"
+          ref={drawerCloseRef}
           onClick={() => setDrawerOpen(false)}
           aria-label="Close menu"
         >
@@ -203,9 +235,11 @@ export default function PageShell({
         <header className="topbar">
           <button
             className="icon-btn menu-btn"
+            ref={menuBtnRef}
             onClick={() => setDrawerOpen(true)}
             aria-label="Open menu"
             aria-expanded={drawerOpen}
+            aria-controls="app-drawer"
           >
             <MenuIcon />
           </button>

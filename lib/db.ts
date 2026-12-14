@@ -22,6 +22,7 @@ CREATE TABLE IF NOT EXISTS users (
   display_name TEXT,
   bio TEXT,
   avatar_ver INTEGER NOT NULL DEFAULT 0,
+  quota_bytes INTEGER NOT NULL DEFAULT 0,
   created_at INTEGER NOT NULL
 );
 CREATE TABLE IF NOT EXISTS sessions (
@@ -139,6 +140,13 @@ CREATE TABLE IF NOT EXISTS media_edits (
   crop TEXT NOT NULL DEFAULT 'none',
   updated_at INTEGER NOT NULL
 );
+CREATE TABLE IF NOT EXISTS recovery_codes (
+  user_id INTEGER NOT NULL,
+  code_hash TEXT NOT NULL,
+  used_at INTEGER,
+  created_at INTEGER NOT NULL,
+  PRIMARY KEY (user_id, code_hash)
+);
 `;
 
 const globalForDb = globalThis as unknown as { __coveDb?: DatabaseSync };
@@ -210,6 +218,7 @@ function open(): DatabaseSync {
   ensureColumn(database, "users", "display_name", "TEXT");
   ensureColumn(database, "users", "bio", "TEXT");
   ensureColumn(database, "users", "avatar_ver", "INTEGER NOT NULL DEFAULT 0");
+  ensureColumn(database, "users", "quota_bytes", "INTEGER NOT NULL DEFAULT 0");
   ensureColumn(database, "album_items", "owner_id", "INTEGER");
   migrateAlbumItemsPk(database);
   ensureColumn(database, "sessions", "last_seen", "INTEGER NOT NULL DEFAULT 0");
@@ -278,6 +287,7 @@ export type UserRow = {
   display_name: string | null;
   bio: string | null;
   avatar_ver: number;
+  quota_bytes: number;
   created_at: number;
 };
 
@@ -291,4 +301,5 @@ export type SessionUser = {
   displayName: string | null;
   bio: string | null;
   avatarVersion: number;
+  quotaBytes: number;
 };

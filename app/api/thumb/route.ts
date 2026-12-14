@@ -2,10 +2,12 @@ import fs from "node:fs";
 import path from "node:path";
 import { NextResponse, type NextRequest } from "next/server";
 import { apiUser, fail } from "@/lib/api";
+import { db } from "@/lib/db";
 import { kindOf } from "@/lib/kinds";
 import { resolveMediaPath } from "@/lib/albums";
+import { relPath } from "@/lib/paths";
 import { trashThumbSource } from "@/lib/trash";
-import { ensureThumb, findCover, thumbWidth } from "@/lib/thumbs";
+import { ensureThumb, findCover, thumbWidth, type ThumbEdit } from "@/lib/thumbs";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -22,6 +24,7 @@ export async function GET(req: NextRequest) {
     version && version !== "0"
       ? "private, max-age=31536000, immutable"
       : "private, max-age=3600";
+  let responseCache = cacheControl;
   const trashId = params.get("trash");
   let abs: string;
   let displayName: string;
@@ -69,7 +72,19 @@ export async function GET(req: NextRequest) {
 
   let cached: string;
   try {
-    cached = await ensureThumb(abs, stat, targetAbs, targetStat, targetKind, width);
+    let edit: ThumbEdit | undefined;
+    if (targetKind === "image") {
+      const row = db()
+        .prepare(
+          "SELECT rotate, straighten, brightness, crop, updated_at FROM media_edits WHERE path = ?",
+        )
+        .get(relPath(targetAbs)) as
+        | { rotate: number; straighten: number; brightness: number; crop: string; updated_at: number }
+        | undefined;
+      if (row) edit = { ...row, updatedAt: row.updated_at };
+    }
+    if (edit) responseCache = "private, max-age=60";
+    cached = await ensureThumb(abs, stat, targetAbs, targetStat, targetKind, width, edit);
   } catch {
     return fail("Could not generate thumbnail", 404);
   }
@@ -79,7 +94,7 @@ export async function GET(req: NextRequest) {
     headers: {
       "Content-Type": "image/jpeg",
       "Content-Length": String(buffer.length),
-      "Cache-Control": cacheControl,
+      "Cache-Control": responseCache,
     },
   });
 }

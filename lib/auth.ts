@@ -4,6 +4,7 @@ import { redirect } from "next/navigation";
 import { compare, hashSync } from "bcryptjs";
 import { db, type SessionUser, type UserRow } from "./db";
 import { matchTotpStep } from "./totp";
+import { verifyRecoveryCode } from "./recovery";
 
 const SECURE = process.env.COOKIE_SECURE === "1";
 export const COOKIE_NAME = SECURE ? "__Host-cove" : "cove_sid";
@@ -64,7 +65,9 @@ export async function login(
       };
     }
     if (!row.totp_secret || !consumeTotp(row.id, row.totp_secret, code)) {
-      return { ok: false, error: "Invalid or already used authenticator code" };
+      if (!verifyRecoveryCode(row.id, code)) {
+        return { ok: false, error: "Invalid or already used authenticator code" };
+      }
     }
   }
 
@@ -111,6 +114,7 @@ function toSessionUser(row: UserRow): SessionUser {
     displayName: row.display_name ?? null,
     bio: row.bio ?? null,
     avatarVersion: row.avatar_ver ?? 0,
+    quotaBytes: row.quota_bytes ?? 0,
   };
 }
 

@@ -27,8 +27,10 @@ session and file authorization for every request.
 | Sessions | `__Host-cove` cookie: `Secure`, `HttpOnly`, `SameSite=Lax`; SHA-256 token hashes, 30-day absolute + 7-day idle expiry, 10-session cap, revoke-all |
 | Passwords | bcrypt cost 12, minimum 8 chars with 3 character classes, no username, small common-password blocklist, forced change of the seeded default |
 | Login | Generic errors, dummy-hash timing equalisation, persisted throttling (10 per account+IP, 30 per account, 40 per IP), 15-minute lock, plus Cloudflare edge rate limits |
-| Second factor | Optional TOTP (SHA-1, 6 digits, 30 s, ±1 window), QR/secret setup, admin reset. Setup requires the current password (and a current code when already enabled); the new secret stays pending until verified, then all sessions are revoked. Login codes are single-use per time-step. Enable it for every admin and verify in the Admin user list |
+| Second factor | Optional TOTP (SHA-1, 6 digits, 30 s, ±1 window), QR/secret setup, admin reset, and hashed one-time recovery codes. Setup requires the current password (and a current code when already enabled); the new secret stays pending until verified, then all sessions are revoked. Login codes are single-use per time-step. Enable it for every admin and verify in the Admin user list |
 | Session cache | `__Host-cove` is HttpOnly/Secure/SameSite=Lax; authenticated metadata JSON (`/api/files`, `/api/albums`, `/api/live`) is `private, no-store`. Versioned private media is cached to keep browsing fast (`/api/stream` 1 day; thumbnails/previews 1 year immutable); logout, password and 2FA changes send `Clear-Site-Data: "cache"` |
+| Abuse limits | Login throttling plus in-memory per-user windows on edit renders, upload starts/chunks, HLS starts, search, duplicate scans and share-target saves; sharp renders run with a 2-slot limiter |
+| Search cache | Per-user metadata cache (60 s) avoids rescanning the whole library on every keystroke; mutations clear it. Search still re-checks space ownership when building the cache |
 | CSRF | SameSite=Lax plus `Origin`/`Sec-Fetch-Site` validation on every mutation |
 | Browser | CSP `connect-src 'self'`, nosniff, SAMEORIGIN framing, `strict-origin-when-cross-origin` referrer, HSTS, Permissions-Policy, COOP/CORP, no `X-Powered-By` |
 | Public exposure | Cloudflare Tunnel serves the whole hostname (login, APIs, `/s/*` links); Cloudflare WAF, Bot Fight Mode and rate limits sit in front; direct origin ports blocked by UFW |
@@ -77,11 +79,12 @@ session and file authorization for every request.
 10. **SSH is still password-authenticated.** UFW scopes 22 to the LAN and
     Tailscale; use keys before exposing the machine. See
     [Operations](docs/OPERATIONS.md#firewall).
-11. **Backups are on the same LUKS volume and are not off-site.** Use an
-    external/NAS destination and a separately encrypted repository. The backup
-    script covers storage + database only; `.env.local`, Caddy TLS data and
-    `~/.cloudflared/` need a separate encrypted copy.
-12. **No per-user quota.** A signed-in user can fill the disk.
+11. **Backups are still local by default.** The script now includes `.env.local`,
+    Caddy and tunnel config and can push an encrypted restic repository, but no
+    off-site target is configured yet. Run the restore drill
+    (`scripts/restore-drill.sh`) periodically.
+12. **Quotas exist but default to unlimited.** Set `DEFAULT_USER_QUOTA_GB` or a
+    per-user quota to stop one account filling the disk.
 13. **Temporary links are bearer tokens.** Anyone who obtains the URL can view
     or download the linked file or folder until it expires. Treat the link as
     sensitive; link pages are `no-store`/`noindex`, but the URL itself is enough.

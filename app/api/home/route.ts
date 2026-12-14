@@ -4,6 +4,7 @@ import { NextResponse, type NextRequest } from "next/server";
 import { apiUser, fail } from "@/lib/api";
 import { db } from "@/lib/db";
 import { kindOf } from "@/lib/kinds";
+import { liveImageFor } from "@/lib/live";
 import { isHidden, PUBLIC_ROOT, resolveUserPath, virtualJoin } from "@/lib/paths";
 
 export const runtime = "nodejs";
@@ -138,6 +139,7 @@ export async function GET(req: NextRequest) {
       }
 
       const kind = kindOfName(entry.name);
+      if (kind === "video" && liveImageFor(full)) continue;
       const item: Item = {
         name: entry.name,
         path: virtual,

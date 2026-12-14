@@ -14,6 +14,7 @@ type AdminUser = {
   role: "admin" | "user";
   can_upload: number;
   disabled: number;
+  quota_bytes: number;
   created_at: number;
 };
 
@@ -84,6 +85,7 @@ export default function AdminPanel({ me }: { me: SessionUser }) {
   const [password, setPassword] = useState("");
   const [role, setRole] = useState<"user" | "admin">("user");
   const [canUpload, setCanUpload] = useState(true);
+  const [quotaGb, setQuotaGb] = useState("");
   const [busy, setBusy] = useState(false);
 
   async function refresh() {
@@ -213,6 +215,28 @@ export default function AdminPanel({ me }: { me: SessionUser }) {
     }
   }
 
+  async function deleteDuplicates(hash: string, keep: string, count: number) {
+    if (!window.confirm(`Delete ${count} other cop${count === 1 ? "y" : "ies"} and keep:\n${keep}?`)) {
+      return;
+    }
+    setDupesBusy(true);
+    setDupesError("");
+    try {
+      const res = await fetch("/api/admin/duplicates", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "delete", hash, keep }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || "Could not delete duplicates");
+      setDupes(data);
+    } catch (deleteError) {
+      setDupesError(deleteError instanceof Error ? deleteError.message : "Could not delete duplicates");
+    } finally {
+      setDupesBusy(false);
+    }
+  }
+
   async function runCleanup() {
     setBusy(true);
     setError("");
@@ -266,12 +290,13 @@ export default function AdminPanel({ me }: { me: SessionUser }) {
 
   async function createUser(event: React.FormEvent) {
     event.preventDefault();
-    const ok = await post({ action: "create", username, password, role, canUpload });
+    const ok = await post({ action: "create", username, password, role, canUpload, quotaGb: Number(quotaGb) || 0 });
     if (!ok) return;
     setUsername("");
     setPassword("");
     setRole("user");
     setCanUpload(true);
+    setQuotaGb("");
   }
 
   function resetPassword(user: AdminUser) {
@@ -384,6 +409,19 @@ export default function AdminPanel({ me }: { me: SessionUser }) {
                             <li key={entry}>{entry}</li>
                           ))}
                         </ul>
+                        <button
+                          className="btn small danger"
+                          disabled={dupesBusy}
+                          onClick={() =>
+                            void deleteDuplicates(
+                              group.hash,
+                              group.paths[0],
+                              group.paths.length - 1,
+                            )
+                          }
+                        >
+                          Keep first, delete rest
+                        </button>
                       </div>
                     ))}
                   </div>
@@ -599,6 +637,17 @@ export default function AdminPanel({ me }: { me: SessionUser }) {
               />
               Can upload
             </label>
+            <div className="field">
+              <label>Quota (GB)</label>
+              <input
+                type="number"
+                min={0}
+                step={1}
+                value={quotaGb}
+                onChange={(event) => setQuotaGb(event.target.value)}
+                placeholder="0 = server default"
+              />
+            </div>
             <button className="btn primary" type="submit" disabled={busy}>
               Create
             </button>
@@ -680,9 +729,34 @@ export default function AdminPanel({ me }: { me: SessionUser }) {
                         )}
                       </td>
                       <td className="muted" data-label="Private">
-                        {formatBytes(
-                          stats?.private.find((entry) => entry.id === user.id)?.bytes || 0,
-                        )}
+                        <div>
+                          {formatBytes(
+                            stats?.private.find((entry) => entry.id === user.id)?.bytes || 0,
+                          )}
+                        </div>
+                        <input
+                          className="sort-select quota-input"
+                          type="number"
+                          min={0}
+                          step={1}
+                          disabled={busy}
+                          defaultValue={user.quota_bytes ? Math.round(user.quota_bytes / 1024 ** 3) : ""}
+                          placeholder="default"
+                          title="Quota in GB (empty/0 = server default)"
+                          aria-label={`Quota for ${user.username} in GB`}
+                          onBlur={(event) => {
+                            const value = Number(event.target.value) || 0;
+                            if (value * 1024 ** 3 === user.quota_bytes) return;
+                            void post({
+                              action: "update",
+                              id: user.id,
+                              role: user.role,
+                              canUpload: Boolean(user.can_upload),
+                              disabled: Boolean(user.disabled),
+                              quotaGb: value,
+                            });
+                          }}
+                        />
                       </td>
                       <td className="muted" data-label="Created">{formatDate(user.created_at)}</td>
                       <td className="cell-actions">

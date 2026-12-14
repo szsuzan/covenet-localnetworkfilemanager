@@ -55,10 +55,10 @@ function hotp(secret: string, counter: number) {
 }
 
 /** Return the matched time-step, or null when the code is not valid. */
-export function matchTotpStep(secret: string, token: string, window = 1) {
+export function matchTotpStep(secret: string, token: string, window = 1, now = Date.now()) {
   const clean = token.replace(/\s+/g, "");
   if (!/^\d{6}$/.test(clean)) return null;
-  const counter = Math.floor(Date.now() / 30_000);
+  const counter = Math.floor(now / 30_000);
   for (let offset = -window; offset <= window; offset += 1) {
     const expected = hotp(secret, counter + offset);
     if (

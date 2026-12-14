@@ -86,7 +86,7 @@ export default function LoginForm() {
 
       {needsCode ? (
         <div className="field">
-          <label htmlFor="code">Authenticator code</label>
+          <label htmlFor="code">Authenticator or recovery code</label>
           <input
             id="code"
             inputMode="numeric"
@@ -94,11 +94,11 @@ export default function LoginForm() {
             autoFocus
             value={code}
             onChange={(e) => setCode(e.target.value)}
-            placeholder="6-digit code"
+            placeholder="6-digit code or recovery code"
             required
           />
           <span className="form-hint">
-            Open your authenticator app and enter the current code.
+            Open your authenticator app, or enter one of your recovery codes.
           </span>
         </div>
       ) : null}

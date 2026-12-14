@@ -123,6 +123,7 @@ export async function POST(req: NextRequest) {
         path?: string;
         paths?: string[];
         userIds?: number[];
+        members?: Array<{ userId: number; canUpload?: boolean }>;
         canUpload?: boolean;
       }
     | null;
@@ -202,18 +203,25 @@ export async function POST(req: NextRequest) {
 
     if (body.action === "share") {
       if (access.album.owner_id !== user.id) return fail("Album not found", 404);
-      const userIds = Array.isArray(body.userIds) ? body.userIds : [];
+      const members = Array.isArray(body.members)
+        ? body.members
+        : (Array.isArray(body.userIds) ? body.userIds : []).map((userId) => ({
+            userId,
+            canUpload: Boolean(body.canUpload),
+          }));
       const valid = db()
         .prepare("SELECT id FROM users WHERE disabled = 0 AND id <> ?")
         .all(user.id) as Array<{ id: number }>;
       const allowed = new Set(valid.map((row) => row.id));
-      const target = userIds.filter((value) => Number.isInteger(value) && allowed.has(value));
+      const target = members.filter(
+        (member) => Number.isInteger(member.userId) && allowed.has(member.userId),
+      );
       const database = db();
       database.prepare("DELETE FROM album_shares WHERE album_id = ?").run(id);
       const insert = database.prepare(
         "INSERT INTO album_shares (album_id, user_id, can_upload) VALUES (?, ?, ?)",
       );
-      for (const userId of target) insert.run(id, userId, body.canUpload ? 1 : 0);
+      for (const member of target) insert.run(id, member.userId, member.canUpload ? 1 : 0);
       return jsonNoStore({ ...shareState(user.id, id), albums: listAlbums(user.id) });
     }
 

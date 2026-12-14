@@ -25,6 +25,11 @@ export default function SecurityPanel({ user }: { user: SessionUser }) {
   const [disablePassword, setDisablePassword] = useState("");
   const [disableCode, setDisableCode] = useState("");
   const [disabling, setDisabling] = useState(false);
+  const [recoveryCodes, setRecoveryCodes] = useState<string[]>([]);
+  const [recoveryPassword, setRecoveryPassword] = useState("");
+  const [recoveryCode, setRecoveryCode] = useState("");
+  const [recoveryBusy, setRecoveryBusy] = useState(false);
+  const [recoveryError, setRecoveryError] = useState("");
 
   async function changePassword(event: React.FormEvent) {
     event.preventDefault();
@@ -93,6 +98,7 @@ export default function SecurityPanel({ user }: { user: SessionUser }) {
       if (!res.ok) throw new Error(data.error || "Could not enable 2FA");
       setSetup(null);
       setCode("");
+      setRecoveryCodes(Array.isArray(data.recoveryCodes) ? data.recoveryCodes : []);
       setNotice("Two-factor authentication enabled.");
       router.refresh();
     } catch (error) {
@@ -120,12 +126,49 @@ export default function SecurityPanel({ user }: { user: SessionUser }) {
       if (!res.ok) throw new Error(data.error || "Could not disable 2FA");
       setDisablePassword("");
       setDisableCode("");
+      setRecoveryCodes([]);
       setNotice("Two-factor authentication disabled.");
       router.refresh();
     } catch (error) {
       setTwoFactorError(error instanceof Error ? error.message : "Could not disable 2FA");
     } finally {
       setDisabling(false);
+    }
+  }
+
+  async function generateRecovery(event: React.FormEvent) {
+    event.preventDefault();
+    setRecoveryBusy(true);
+    setRecoveryError("");
+    try {
+      const res = await fetch("/api/auth", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: "2fa-recovery",
+          password: recoveryPassword,
+          code: recoveryCode,
+        }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || "Could not create recovery codes");
+      setRecoveryCodes(Array.isArray(data.recoveryCodes) ? data.recoveryCodes : []);
+      setRecoveryPassword("");
+      setRecoveryCode("");
+      setNotice("New recovery codes created. Previous codes no longer work.");
+    } catch (error) {
+      setRecoveryError(error instanceof Error ? error.message : "Could not create recovery codes");
+    } finally {
+      setRecoveryBusy(false);
+    }
+  }
+
+  async function copyRecovery() {
+    try {
+      await navigator.clipboard.writeText(recoveryCodes.join("\n"));
+      setNotice("Recovery codes copied.");
+    } catch {
+      setRecoveryError("Could not copy — select the codes and copy them manually.");
     }
   }
 
@@ -215,6 +258,18 @@ export default function SecurityPanel({ user }: { user: SessionUser }) {
           <div className="panel" style={{ marginBottom: 20 }}>
             <div className="panel-head">Two-factor authentication</div>
             <div className="modal-body">
+              {recoveryCodes.length > 0 ? (
+                <div className="recovery-box">
+                  <strong>Save these recovery codes now</strong>
+                  <span className="muted" style={{ fontSize: 12 }}>
+                    Each code works once if you lose your authenticator. They will not be shown again.
+                  </span>
+                  <pre className="recovery-codes">{recoveryCodes.join("\n")}</pre>
+                  <button type="button" className="btn small" onClick={() => void copyRecovery()}>
+                    Copy codes
+                  </button>
+                </div>
+              ) : null}
               {user.totpEnabled ? (
                 <>
                   <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
@@ -235,13 +290,13 @@ export default function SecurityPanel({ user }: { user: SessionUser }) {
                       />
                     </div>
                     <div className="field">
-                      <label>Authenticator code</label>
+                      <label>Authenticator or recovery code</label>
                       <input
                         inputMode="numeric"
                         autoComplete="one-time-code"
                         value={disableCode}
                         onChange={(event) => setDisableCode(event.target.value)}
-                        placeholder="123456"
+                        placeholder="123456 or recovery code"
                         required
                       />
                     </div>
@@ -252,6 +307,43 @@ export default function SecurityPanel({ user }: { user: SessionUser }) {
                       </button>
                     </div>
                   </form>
+
+                  <div className="recovery-box" style={{ marginTop: 18 }}>
+                    <strong>Recovery codes</strong>
+                    <span className="muted" style={{ fontSize: 12 }}>
+                      Create a fresh set if you have none or used them. Requires your password and a
+                      current authenticator code.
+                    </span>
+                    <form onSubmit={(event) => void generateRecovery(event)} style={{ display: "grid", gap: 8 }}>
+                      <div className="field">
+                        <label>Password</label>
+                        <input
+                          type="password"
+                          autoComplete="current-password"
+                          value={recoveryPassword}
+                          onChange={(event) => setRecoveryPassword(event.target.value)}
+                          required
+                        />
+                      </div>
+                      <div className="field">
+                        <label>Authenticator code</label>
+                        <input
+                          inputMode="numeric"
+                          autoComplete="one-time-code"
+                          value={recoveryCode}
+                          onChange={(event) => setRecoveryCode(event.target.value)}
+                          placeholder="123456"
+                          required
+                        />
+                      </div>
+                      {recoveryError ? <div className="form-error">{recoveryError}</div> : null}
+                      <div>
+                        <button className="btn" type="submit" disabled={recoveryBusy}>
+                          {recoveryBusy ? "Creating…" : "Create new recovery codes"}
+                        </button>
+                      </div>
+                    </form>
+                  </div>
                 </>
               ) : setup ? (
                 <form onSubmit={enableTwoFactor} style={{ display: "grid", gap: 12 }}>

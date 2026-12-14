@@ -10,6 +10,14 @@ import { isHidden, relPath, THUMB_ROOT } from "./paths";
 const THUMB_WIDTHS = [240, 480, 960] as const;
 const THUMB_VERSION = "v4";
 
+export type ThumbEdit = {
+  rotate: number;
+  straighten: number;
+  brightness: number;
+  crop: string;
+  updatedAt: number;
+};
+
 function dims(width: number) {
   return { width, height: Math.round((width * 3) / 4) };
 }
@@ -120,20 +128,38 @@ async function createThumb(
 }
 
 /** Cache path for a thumbnail; callers use the same formula for pre-warming. */
+/** Render an edited image into a thumbnail-sized JPEG. */
+async function createEditedThumb(
+  input: string,
+  output: string,
+  width: number,
+  edit: ThumbEdit,
+) {
+  const { height } = dims(width);
+  let image = sharp(input, { failOn: "none" }).rotate();
+  if (edit.rotate) image = image.rotate(edit.rotate);
+  if (edit.straighten) image = image.rotate(edit.straighten, { background: "#000" });
+  if (edit.brightness !== 1) image = image.modulate({ brightness: edit.brightness });
+  image = image.resize(width, height, { fit: "cover", position: "centre" });
+  await image.jpeg({ quality: 80, mozjpeg: true }).toFile(output);
+}
+
 function thumbCachePath(
   abs: string,
   stat: fs.Stats,
   targetAbs: string,
   targetStat: fs.Stats,
   width: number,
+  edit?: ThumbEdit,
 ) {
   // Keep the original 480 key so existing caches stay valid; other widths are
   // derived from the 480 image.
   const suffix = width === 480 ? "" : `|w${width}`;
+  const editKey = edit ? `|e${edit.updatedAt}` : "";
   const key = crypto
     .createHash("sha1")
     .update(
-      `${relPath(abs)}|${stat.size}|${stat.mtimeMs}|${relPath(targetAbs)}|${targetStat.size}|${targetStat.mtimeMs}|${THUMB_VERSION}${suffix}`,
+      `${relPath(abs)}|${stat.size}|${stat.mtimeMs}|${relPath(targetAbs)}|${targetStat.size}|${targetStat.mtimeMs}|${THUMB_VERSION}${suffix}${editKey}`,
     )
     .digest("hex");
   return path.join(THUMB_ROOT, `${key}.jpg`);
@@ -153,8 +179,9 @@ export async function ensureThumb(
   targetStat: fs.Stats,
   kind: Kind,
   width = 480,
+  edit?: ThumbEdit,
 ) {
-  const cached = thumbCachePath(abs, stat, targetAbs, targetStat, width);
+  const cached = thumbCachePath(abs, stat, targetAbs, targetStat, width, edit);
   if (fs.existsSync(cached)) return cached;
 
   let job = jobs.get(cached);
@@ -163,14 +190,22 @@ export async function ensureThumb(
       const temp = `${cached}.${process.pid}.${Math.random().toString(36).slice(2, 8)}.tmp.jpg`;
       try {
         if (width === 480) {
-          await createThumb(kind, targetAbs, temp, 480);
+          if (edit && kind === "image") {
+            await imageThumbLimit(() => createEditedThumb(targetAbs, temp, 480, edit));
+          } else {
+            await createThumb(kind, targetAbs, temp, 480);
+          }
         } else if (width === 960) {
           try {
-            await createThumb(kind, targetAbs, temp, 960);
+            if (edit && kind === "image") {
+              await imageThumbLimit(() => createEditedThumb(targetAbs, temp, 960, edit));
+            } else {
+              await createThumb(kind, targetAbs, temp, 960);
+            }
           } catch {
             // HEIC without libheif, or a format that cannot render large:
             // upscale the 480 thumbnail instead of failing the image.
-            const base = await ensureThumb(abs, stat, targetAbs, targetStat, kind, 480);
+            const base = await ensureThumb(abs, stat, targetAbs, targetStat, kind, 480, edit);
             const { height } = dims(width);
             await sharp(base)
               .resize(width, height, { fit: "cover", position: "centre" })
@@ -178,7 +213,7 @@ export async function ensureThumb(
               .toFile(temp);
           }
         } else {
-          const base = await ensureThumb(abs, stat, targetAbs, targetStat, kind, 480);
+          const base = await ensureThumb(abs, stat, targetAbs, targetStat, kind, 480, edit);
           const { height } = dims(width);
           await sharp(base)
             .resize(width, height, { fit: "cover", position: "centre" })

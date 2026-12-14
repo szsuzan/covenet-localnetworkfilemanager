@@ -115,11 +115,12 @@ cannot be changed because it maps to the Private storage path.
 **Account security** remains the place to:
 
 - change the password;
-- enable/disable TOTP 2FA;
+- enable/disable TOTP 2FA and create one-time recovery codes;
 - sign out all sessions.
 
-Enable 2FA for the admin account. If the authenticator is lost, another admin
-can reset it.
+Enable 2FA for the admin account. Recovery codes are shown once; store them
+offline. If both the authenticator and the codes are lost, another admin can
+reset 2FA.
 
 ## Audit log
 
@@ -206,9 +207,17 @@ Changing retention values requires editing `.env.local` and restarting the app.
 
 The Admin page has a **Duplicate files** panel. Hashing runs in short batches over
 Public and every Private space; press **Scan for duplicates** until no files are
-pending. Groups show the common size and every path. Hashing happens
-automatically after uploads and follows renames/moves; deleting a file removes
-its record.
+pending. Groups show the common size and every path. **Keep first, delete rest**
+permanently deletes the other copies after a confirmation. Hashing happens
+automatically after uploads, follows renames/moves, and a background pass
+refreshes the index at most once a day.
+
+## Storage quotas
+
+Each account can have a quota in GB on its user row; empty or `0` means the
+server default (`DEFAULT_USER_QUOTA_GB`, `0` = unlimited). The limit covers the
+user's Private space, including uploads, share-target saves and copies into
+Private. A quota change applies to the next upload.
 
 ## Storage and backups
 

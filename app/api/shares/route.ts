@@ -2,6 +2,7 @@ import { NextResponse, type NextRequest } from "next/server";
 import { apiUser, fail, originOk, safeError } from "@/lib/api";
 import { audit } from "@/lib/audit";
 import { listReceived, ownerShareState, setShares } from "@/lib/shares";
+import { invalidateSearchIndex } from "@/lib/searchIndex";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -29,6 +30,7 @@ export async function POST(req: NextRequest) {
   if (!body?.path || !Array.isArray(body.userIds)) return fail("Invalid share request");
   try {
     const state = setShares(user, body.path, body.userIds);
+    invalidateSearchIndex();
     audit(user, "share.set", `${body.path} → ${state.grants.length} user(s)`, req);
     return NextResponse.json(state);
   } catch (error) {

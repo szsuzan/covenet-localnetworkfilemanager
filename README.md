@@ -189,8 +189,9 @@ at least 8 characters and 3 of: lowercase, uppercase, numbers, symbols.
 - Continue watching row on the home page (editable, with Clear all) and saved resume position per account
 - **Timeline** view grouped by EXIF capture date, with month jump chips, “On this day”, and an EXIF details panel in the photo viewer
 - **Albums**: create collections of photos/videos without copying files; add selected media from Files
-- Share albums read-only with selected users, optionally letting them add their own media
-- Non-destructive photo adjustments (rotate, straighten, brightness, crop presets) for files you own, and Live Photo playback when a HEIC has a paired MOV
+- Share albums read-only with selected users, with per-member permission to add their own media
+- Non-destructive photo adjustments (rotate, straighten, brightness, crop presets) for files you own; edited thumbnails and timeline tiles reflect the saved recipe; Live Photo playback when a HEIC has a paired MOV, with the paired MOV hidden from listings
+- One-time recovery codes for 2FA, generated on enable and regenerable from Account security
 - Installable PWA with an Android share target that saves shared photos/videos to Private/Shared
 - Sidecar subtitles (`.srt`/`.vtt`) for videos, converted to WebVTT on the fly
 - Multi-select, bulk ZIP download, folder download as ZIP, move/copy/paste, bulk delete
@@ -199,12 +200,13 @@ at least 8 characters and 3 of: lowercase, uppercase, numbers, symbols.
 - Public files can be deleted by their creator or an admin; legacy Public files are admin-only; Private files are owner-only
 - Edit your profile: display name, short bio and avatar
 - Image, folder and PDF thumbnails with responsive 240/480/960 sizes, pre-warmed on upload; image lightbox with swipe between photos and videos; videos autoplay and stream with resume position
-- Long folders load in pages and auto-load as you scroll
+- Long folders load in pages and auto-load as you scroll; the API also supports `limit`/`offset`
+- Search results are cached per user for a minute, so typing does not rescan the whole library
 - Automatic HLS transcoding for MKV/HEVC/AVI and other non-native formats
 - Audio, PDF and text preview
-- Admin: users, roles, upload permission, reset password/2FA, storage dashboard,
-  cleanup, audit log, duplicate-file report
-- Duplicate-file detection by SHA-256 with an admin report and wasted-space totals
+- Admin: users, roles, upload permission, per-user storage quota, reset password/2FA, storage dashboard,
+  cleanup, audit log, duplicate-file report with keep/delete action
+- Duplicate-file detection by SHA-256 with an admin report, wasted-space totals and a daily background scan
 - Dark and light themes; responsive layouts and bottom navigation on phones;
   keyboard shortcuts (`/` search, `Ctrl+A` select all, `Delete`, `Esc`)
 
@@ -348,6 +350,7 @@ files; use an encrypted destination (e.g. restic) for off-site copies.
 ```bash
 npm run dev            # http://127.0.0.1:3101, HTTP dev only
 npm run typecheck
+npm test
 npm run build
 ```
 

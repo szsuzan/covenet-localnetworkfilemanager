@@ -12,6 +12,7 @@ import {
   COOKIE_NAME,
 } from "@/lib/auth";
 import { db, type UserRow } from "@/lib/db";
+import { generateRecoveryCodes, clearRecoveryCodes, verifyRecoveryCode } from "@/lib/recovery";
 import { apiUser, fail, originOk } from "@/lib/api";
 import { audit } from "@/lib/audit";
 import {
@@ -26,6 +27,12 @@ export const runtime = "nodejs";
 
 function withClearedCache(res: NextResponse) {
   res.headers.set("Clear-Site-Data", '"cache"');
+  res.headers.set("Cache-Control", "no-store");
+  return res;
+}
+
+function noStore(res: NextResponse) {
+  res.headers.set("Cache-Control", "no-store");
   return res;
 }
 
@@ -164,7 +171,7 @@ export async function POST(req: NextRequest) {
       .run(secret, user.id);
     const otpauth = otpauthUrl(secret, user.username);
     const qr = await QRCode.toDataURL(otpauth, { margin: 1, width: 220 });
-    return NextResponse.json({ secret, otpauth, qr });
+    return noStore(NextResponse.json({ secret, otpauth, qr }));
   }
 
   if (body.action === "2fa-enable") {
@@ -185,7 +192,8 @@ export async function POST(req: NextRequest) {
     revokeAllSessions(user.id);
     const token = createSession(user.id);
     audit(user, "2fa.enable", null, req);
-    const res = NextResponse.json({ ok: true });
+    const recoveryCodes = generateRecoveryCodes(user.id);
+    const res = NextResponse.json({ ok: true, recoveryCodes });
     res.cookies.set(sessionCookie(token));
     return withClearedCache(res);
   }
@@ -200,16 +208,41 @@ export async function POST(req: NextRequest) {
     if (!body.password || !(await compare(body.password, row.password_hash))) {
       return fail("Password is incorrect", 401);
     }
-    if (row.totp_enabled && (!body.code || !row.totp_secret || !verifyTotp(row.totp_secret, body.code))) {
-      return fail("Invalid authenticator code", 400);
+    if (
+      row.totp_enabled &&
+      (!body.code ||
+        !row.totp_secret ||
+        (!verifyTotp(row.totp_secret, body.code) && !verifyRecoveryCode(row.id, body.code)))
+    ) {
+      return fail("Invalid authenticator or recovery code", 400);
     }
     db()
       .prepare(
         "UPDATE users SET totp_secret = NULL, totp_enabled = 0, totp_pending = NULL WHERE id = ?",
       )
       .run(user.id);
+    clearRecoveryCodes(user.id);
     audit(user, "2fa.disable", null, req);
     return withClearedCache(NextResponse.json({ ok: true }));
+  }
+
+  if (body.action === "2fa-recovery") {
+    if (!(await apiUser())) return fail("Not signed in", 401);
+    const user = (await getCurrentUser())!;
+    const row = db()
+      .prepare("SELECT * FROM users WHERE id = ?")
+      .get(user.id) as UserRow | undefined;
+    if (!row) return fail("Not found", 404);
+    if (!row.totp_enabled || !row.totp_secret) return fail("Enable 2FA first", 400);
+    if (!body.password || !(await compare(body.password, row.password_hash))) {
+      return fail("Password is incorrect", 401);
+    }
+    if (!body.code || !verifyTotp(row.totp_secret, body.code)) {
+      return fail("Invalid authenticator code", 400);
+    }
+    const recoveryCodes = generateRecoveryCodes(user.id);
+    audit(user, "2fa.recovery", null, req);
+    return noStore(NextResponse.json({ ok: true, recoveryCodes }));
   }
 
   return fail("Unknown action");

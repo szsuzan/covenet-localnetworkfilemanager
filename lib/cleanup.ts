@@ -1,8 +1,9 @@
 import fs from "node:fs";
 import path from "node:path";
-import { HLS_ROOT, PREVIEW_ROOT, THUMB_ROOT, UPLOAD_ROOT } from "./paths";
+import { DATA_ROOT, HLS_ROOT, PREVIEW_ROOT, THUMB_ROOT, UPLOAD_ROOT } from "./paths";
 import { pruneExpiredLinks } from "./links";
 import { db } from "./db";
+import { scanHashes } from "./hashes";
 import { cancelAllTranscodes } from "./transcode";
 import { purgeArchivedUsers, purgeExpiredTrash } from "./trash";
 import { pathSize } from "./usage";
@@ -202,6 +203,20 @@ export async function runCleanup(): Promise<CleanupResult> {
     db()
       .prepare("DELETE FROM login_throttle WHERE first_at < ?")
       .run(Date.now() - 24 * HOUR);
+
+    // Refresh the duplicate index at most once a day; the Admin page can scan
+    // on demand in bigger batches.
+    const scanMarker = path.join(DATA_ROOT, ".last-duplicate-scan");
+    let lastScan = 0;
+    try {
+      lastScan = fs.statSync(scanMarker).mtimeMs;
+    } catch {
+      /* never scanned */
+    }
+    if (Date.now() - lastScan > DAY) {
+      await scanHashes();
+      fs.writeFileSync(scanMarker, new Date().toISOString());
+    }
 
     const hlsAge = await pruneByAge(HLS_ROOT, cfg.hlsDays * DAY);
     const hlsSize = await pruneBySize(HLS_ROOT, cfg.hlsMaxBytes, true);

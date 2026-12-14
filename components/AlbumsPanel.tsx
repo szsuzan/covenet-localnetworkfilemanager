@@ -32,7 +32,7 @@ export default function AlbumsPanel() {
   const [shareAlbum, setShareAlbum] = useState<Album | null>(null);
   const [shareUsers, setShareUsers] = useState<ShareUser[]>([]);
   const [shareSelected, setShareSelected] = useState<Set<number>>(new Set());
-  const [shareUpload, setShareUpload] = useState(false);
+  const [shareUploads, setShareUploads] = useState<Set<number>>(new Set());
   const [shareBusy, setShareBusy] = useState(false);
 
   async function load() {
@@ -132,7 +132,7 @@ export default function AlbumsPanel() {
       setShareUsers(data.users || []);
       const rows = (data.shares || []) as ShareRow[];
       setShareSelected(new Set(rows.map((row) => row.userId)));
-      setShareUpload(rows.some((row) => row.canUpload));
+      setShareUploads(new Set(rows.filter((row) => row.canUpload).map((row) => row.userId)));
     } catch (shareError) {
       setError(shareError instanceof Error ? shareError.message : "Could not load sharing");
     }
@@ -149,8 +149,10 @@ export default function AlbumsPanel() {
         body: JSON.stringify({
           action: "share",
           id: shareAlbum.id,
-          userIds: Array.from(shareSelected),
-          canUpload: shareUpload,
+          members: Array.from(shareSelected).map((userId) => ({
+            userId,
+            canUpload: shareUploads.has(userId),
+          })),
         }),
       });
       const data = await res.json().catch(() => ({}));
@@ -313,21 +315,47 @@ export default function AlbumsPanel() {
             <div className="modal-body">
               <div className="share-users">
                 {shareUsers.map((entry) => (
-                  <label className="share-user" key={entry.id}>
-                    <input
-                      type="checkbox"
-                      checked={shareSelected.has(entry.id)}
-                      onChange={(event) => {
-                        setShareSelected((current) => {
-                          const next = new Set(current);
-                          if (event.target.checked) next.add(entry.id);
-                          else next.delete(entry.id);
-                          return next;
-                        });
-                      }}
-                    />
-                    <span>{entry.username}</span>
-                  </label>
+                  <div className="share-user-row" key={entry.id}>
+                    <label className="share-user">
+                      <input
+                        type="checkbox"
+                        checked={shareSelected.has(entry.id)}
+                        onChange={(event) => {
+                          setShareSelected((current) => {
+                            const next = new Set(current);
+                            if (event.target.checked) next.add(entry.id);
+                            else next.delete(entry.id);
+                            return next;
+                          });
+                          if (!event.target.checked) {
+                            setShareUploads((current) => {
+                              const next = new Set(current);
+                              next.delete(entry.id);
+                              return next;
+                            });
+                          }
+                        }}
+                      />
+                      <span>{entry.username}</span>
+                    </label>
+                    {shareSelected.has(entry.id) ? (
+                      <label className="check share-upload">
+                        <input
+                          type="checkbox"
+                          checked={shareUploads.has(entry.id)}
+                          onChange={(event) => {
+                            setShareUploads((current) => {
+                              const next = new Set(current);
+                              if (event.target.checked) next.add(entry.id);
+                              else next.delete(entry.id);
+                              return next;
+                            });
+                          }}
+                        />
+                        can add
+                      </label>
+                    ) : null}
+                  </div>
                 ))}
                 {shareUsers.length === 0 ? (
                   <div className="muted" style={{ fontSize: 12 }}>
@@ -335,14 +363,6 @@ export default function AlbumsPanel() {
                   </div>
                 ) : null}
               </div>
-              <label className="check">
-                <input
-                  type="checkbox"
-                  checked={shareUpload}
-                  onChange={(event) => setShareUpload(event.target.checked)}
-                />
-                Allow members to add their own photos/videos
-              </label>
               {error ? <div className="form-error">{error}</div> : null}
             </div>
             <div className="modal-foot">

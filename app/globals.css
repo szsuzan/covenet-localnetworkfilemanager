@@ -251,6 +251,11 @@ button {
   flex: 1;
 }
 
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
 .search {
   position: relative;
   flex: 1;
@@ -526,6 +531,8 @@ button {
 .card {
   position: relative;
   overflow: hidden;
+  content-visibility: auto;
+  contain-intrinsic-size: 220px 210px;
   border: 1px solid var(--border-soft);
   border-radius: var(--radius);
   background: var(--panel);
@@ -2473,6 +2480,41 @@ pre.text-preview {
 
 .album-pick-list .btn {
   justify-content: flex-start;
+}
+
+.recovery-box {
+  display: grid;
+  gap: 8px;
+  padding: 12px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--bg-soft);
+}
+
+.recovery-codes {
+  margin: 0;
+  padding: 10px;
+  border-radius: 8px;
+  background: var(--panel);
+  font-family: ui-monospace, monospace;
+  font-size: 13px;
+  line-height: 1.6;
+  white-space: pre;
+  overflow-x: auto;
+  user-select: all;
+}
+
+.share-user-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 2px 0;
+}
+
+.share-upload {
+  font-size: 11px;
+  white-space: nowrap;
 }
 
 .check {

@@ -4,6 +4,7 @@ import { NextResponse } from "next/server";
 import { apiUser, fail } from "@/lib/api";
 import { db } from "@/lib/db";
 import { kindOf } from "@/lib/kinds";
+import { liveImageFor } from "@/lib/live";
 import {
   isHidden,
   PRIVATE_ROOT,
@@ -63,13 +64,15 @@ export async function GET() {
       }
       try {
         const stat = await fs.promises.stat(full);
+        const kind = kindOf(entry.name);
+        if (kind === "video" && liveImageFor(full)) continue;
         found.push({
           name: entry.name,
           path: virtual,
           isDir: false,
           size: stat.size,
           mtime: Math.floor(stat.mtimeMs),
-          kind: kindOf(entry.name),
+          kind,
         });
       } catch {
         /* ignore */

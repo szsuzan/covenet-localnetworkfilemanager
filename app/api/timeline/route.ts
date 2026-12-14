@@ -4,6 +4,7 @@ import { NextResponse, type NextRequest } from "next/server";
 import { apiUser, fail } from "@/lib/api";
 import { db } from "@/lib/db";
 import { kindOf } from "@/lib/kinds";
+import { liveImageFor } from "@/lib/live";
 import { isHidden, PRIVATE_ROOT, PUBLIC_ROOT, relPath, virtualJoin, type SpaceUser } from "@/lib/paths";
 import { cachedMediaMeta, getMediaMeta } from "@/lib/mediaMeta";
 
@@ -90,6 +91,7 @@ export async function GET(req: NextRequest) {
       if (!entry.isFile()) continue;
       const kind = kindOf(entry.name);
       if (kind !== "image" && kind !== "video") continue;
+      if (kind === "video" && liveImageFor(full)) continue;
       const rel = virtualJoin(node.virtual, entry.name);
       if (seen.has(rel)) continue;
       seen.add(rel);

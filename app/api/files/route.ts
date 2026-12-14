@@ -27,10 +27,13 @@ import {
   ownershipMap,
   recordOwner,
 } from "@/lib/owners";
+import { quotaError } from "@/lib/quota";
+import { pathSize } from "@/lib/usage";
+import { invalidateSearchIndex } from "@/lib/searchIndex";
 import { forgetMediaMeta, moveMediaMeta } from "@/lib/mediaMeta";
 import { forgetHashes, moveHashes, recordHash } from "@/lib/hashes";
 import { forgetEdits, moveEdits } from "@/lib/edits";
-import { hasLiveVideo } from "@/lib/live";
+import { hasLiveVideo, liveImageFor } from "@/lib/live";
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
@@ -103,7 +106,12 @@ async function list(user: SessionUser, rel: string) {
   const items: Item[] = [];
   const visible = entries
     .filter((entry) => !isHidden(entry.name) && !entry.isSymbolicLink())
-    .slice(0, 5000);
+    .slice(0, 5000)
+    .filter((entry) => {
+      if (!entry.isFile() || !/\.(mov|mp4)$/i.test(entry.name)) return true;
+      // The MOV of a Live Photo is played from the HEIC badge, not listed twice.
+      return !liveImageFor(path.join(dir, entry.name));
+    });
 
   // Stat in small batches: 5000 sequential stats is slow on large folders.
   for (let offset = 0; offset < visible.length; offset += 32) {
@@ -156,9 +164,21 @@ async function list(user: SessionUser, rel: string) {
 export async function GET(req: NextRequest) {
   const user = await apiUser();
   if (!user) return fail("Not signed in", 401);
-  const rel = new URL(req.url).searchParams.get("path") || "";
+  const url = new URL(req.url);
+  const rel = url.searchParams.get("path") || "";
+  const limit = Number(url.searchParams.get("limit"));
+  const offset = Math.max(0, Number(url.searchParams.get("offset")) || 0);
   try {
-    return jsonNoStore(await list(user, rel));
+    const data = await list(user, rel);
+    if (Number.isFinite(limit) && limit > 0) {
+      return jsonNoStore({
+        ...data,
+        items: data.items.slice(offset, offset + Math.min(1000, Math.floor(limit))),
+        total: data.items.length,
+        offset,
+      });
+    }
+    return jsonNoStore(data);
   } catch (error) {
     return fail(safeError(error, "Could not read folder"), 404);
   }
@@ -169,6 +189,7 @@ export async function POST(req: NextRequest) {
   const user = await apiUser();
   if (!user) return fail("Not signed in", 401);
   if (!user.canUpload) return fail("Your account is read-only", 403);
+  invalidateSearchIndex();
 
   const body = (await req.json().catch(() => null)) as
     | { action?: string; path?: string; dir?: string; name?: string; destDir?: string }
@@ -287,6 +308,11 @@ export async function POST(req: NextRequest) {
       ]);
       if (destReal === srcReal || destReal.startsWith(srcReal + path.sep)) {
         return fail("Cannot copy a folder inside itself");
+      }
+      if (destVirtual.startsWith("private/")) {
+        const sourceSize = await pathSize(src);
+        const overQuota = await quotaError(user, sourceSize.bytes);
+        if (overQuota) return fail(overQuota, 413);
       }
       const dest = uniqueDestination(destDir, path.basename(src));
       await fs.promises.cp(src, dest, { recursive: true, force: false, errorOnExist: true });

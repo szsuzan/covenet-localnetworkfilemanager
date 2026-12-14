@@ -4,6 +4,7 @@ import path from "node:path";
 import { hash } from "bcryptjs";
 import { apiUser, fail, originOk } from "@/lib/api";
 import { db, type UserRow } from "@/lib/db";
+import { clearRecoveryCodes } from "@/lib/recovery";
 import { PRIVATE_ROOT, TRASH_ROOT } from "@/lib/paths";
 import { audit } from "@/lib/audit";
 import { cleanupUserShares } from "@/lib/shares";
@@ -18,7 +19,7 @@ const USERNAME = /^[a-zA-Z0-9._-]{3,32}$/;
 function listUsers() {
   return db()
     .prepare(
-      "SELECT id, username, role, can_upload, disabled, created_at FROM users ORDER BY id",
+      "SELECT id, username, role, can_upload, disabled, quota_bytes, created_at FROM users ORDER BY id",
     )
     .all() as Omit<UserRow, "password_hash">[];
 }
@@ -50,6 +51,7 @@ export async function POST(req: NextRequest) {
     role?: string;
     canUpload?: boolean;
     disabled?: boolean;
+    quotaGb?: number;
   } | null;
   if (!body?.action) return fail("Missing action");
 
@@ -71,13 +73,14 @@ export async function POST(req: NextRequest) {
     if (exists) return fail("Username already exists", 409);
     db()
       .prepare(
-        "INSERT INTO users (username, password_hash, role, can_upload, created_at) VALUES (?, ?, ?, ?, ?)",
+        "INSERT INTO users (username, password_hash, role, can_upload, quota_bytes, created_at) VALUES (?, ?, ?, ?, ?, ?)",
       )
       .run(
         username,
         await hash(password, 12),
         body.role === "admin" ? "admin" : "user",
         body.canUpload === false ? 0 : 1,
+        Math.max(0, Math.min(1_000_000, Number(body.quotaGb) || 0)) * 1024 ** 3,
         Date.now(),
       );
     audit(me, "admin.user.create", username, req);
@@ -113,6 +116,7 @@ export async function POST(req: NextRequest) {
       .prepare("UPDATE users SET totp_secret = NULL, totp_enabled = 0 WHERE id = ?")
       .run(body.id);
     db().prepare("DELETE FROM sessions WHERE user_id = ?").run(body.id);
+    clearRecoveryCodes(body.id);
     audit(me, "admin.user.reset-2fa", target.username, req);
     return NextResponse.json({ users: listUsers() });
   }
@@ -126,6 +130,10 @@ export async function POST(req: NextRequest) {
     const nextDisabled = body.disabled === undefined ? Boolean(target.disabled) : body.disabled;
     const nextUpload =
       body.canUpload === undefined ? Boolean(target.can_upload) : body.canUpload;
+    const nextQuota =
+      body.quotaGb === undefined
+        ? target.quota_bytes
+        : Math.max(0, Math.min(1_000_000, Number(body.quotaGb) || 0)) * 1024 ** 3;
 
     if (target.role === "admin" && (nextRole !== "admin" || nextDisabled) && admins <= 1) {
       return fail("Cannot demote or disable the last admin", 409);
@@ -134,8 +142,8 @@ export async function POST(req: NextRequest) {
       return fail("You cannot demote or disable your own account", 409);
     }
     db()
-      .prepare("UPDATE users SET role = ?, disabled = ?, can_upload = ? WHERE id = ?")
-      .run(nextRole, nextDisabled ? 1 : 0, nextUpload ? 1 : 0, body.id);
+      .prepare("UPDATE users SET role = ?, disabled = ?, can_upload = ?, quota_bytes = ? WHERE id = ?")
+      .run(nextRole, nextDisabled ? 1 : 0, nextUpload ? 1 : 0, nextQuota, body.id);
     if (nextDisabled) {
       db().prepare("DELETE FROM sessions WHERE user_id = ?").run(body.id);
       cleanupUserShares(body.id);
@@ -168,6 +176,7 @@ export async function POST(req: NextRequest) {
       }
     }
     db().prepare("DELETE FROM sessions WHERE user_id = ?").run(body.id);
+    db().prepare("DELETE FROM recovery_codes WHERE user_id = ?").run(body.id);
     cleanupUserShares(body.id);
     cleanupUserLinks(body.id);
     db().prepare("DELETE FROM users WHERE id = ?").run(body.id);

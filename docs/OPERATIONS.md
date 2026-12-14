@@ -348,11 +348,22 @@ Retention sorts snapshots by the timestamp in the directory name, because
 snapshot and that `files/latest` resolves before reporting success.
 
 The current destination is the **same LUKS-encrypted volume** as `/home`; it
-protects against accidental deletion but not disk loss. The script backs up
-`STORAGE_ROOT` and the database only. Keep `.env.local`, `deploy/Caddyfile`, the
-Caddy TLS data and `~/.cloudflared/` in a separate encrypted copy. Point the
-destination at an external/NAS mount and use an encrypted repository
-(restic/borg) for real protection. Backups contain private files.
+protects against accidental deletion but not disk loss. Each snapshot now also
+includes `.env.local`, `deploy/Caddyfile`, `~/.cloudflared` and the Caddy data
+directory under `config/<stamp>/` (mode 700/600). Point the destination at an
+external/NAS mount and optionally set `RESTIC_REPOSITORY` +
+`RESTIC_PASSWORD_FILE` (run `restic init` once) to push an encrypted copy.
+Backups contain private files.
+
+Verify a backup without copying the whole library:
+
+```bash
+BACKUP_DEST=/home/user/Backups/Cove ./scripts/restore-drill.sh
+```
+
+It checks the latest symlink, restores the database to a temp file, runs
+`PRAGMA integrity_check`, counts the snapshot and reads a sample of files. Use
+`RESTORE_FULL=1 RESTORE_DIR=/path ./scripts/restore-drill.sh` for a full copy.
 
 Check backups:
 

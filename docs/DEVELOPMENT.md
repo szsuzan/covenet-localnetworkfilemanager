@@ -95,7 +95,12 @@ lib/
   auth.ts, security.ts, loginGuard.ts, totp.ts, audit.ts
   paths.ts           Public/Private/Shared paths + traversal/symlink guard
   mediaMeta.ts       EXIF/video capture date, camera and dimensions cache
+  mediaIndex.ts      background EXIF/video pre-indexing for the timeline
   hashes.ts          SHA-256 duplicate detection and scan
+  searchIndex.ts     per-user file metadata cache for fast search
+  quota.ts           per-user Private-space quota checks
+  rateLimit.ts       in-memory fixed-window limiter
+  recovery.ts        hashed one-time 2FA recovery codes
   edits.ts           move/delete photo adjustment recipes
   owners.ts          Public file/folder ownership for owner-or-admin deletion
   shares.ts          share grants, recipients, revocation
@@ -205,8 +210,21 @@ album cannot re-share a read-only folder. The PWA manifest lives at
 `media_edits` stores non-destructive adjustment recipes (rotate, straighten,
 brightness, crop preset) keyed by storage-relative path; only the file owner
 (Private), Public owner or an admin may save one. `/api/edit` renders the result
-through a small render limiter, and the original file is never modified. Live
-Photo playback looks for a sibling MOV with the same basename.
+through a small render limiter, and the original file is never modified. The
+thumbnail route applies the same recipe and caches it under the recipe version,
+so grids and the timeline show the edited framing. Live Photo playback looks for
+a sibling MOV with the same basename; the paired MOV is hidden from listings,
+search, home and timeline.
+
+`recovery_codes` stores SHA-256 hashes of one-time codes; enabling 2FA creates a
+new set and disabling it clears them. Login accepts a TOTP code (single-use per
+time step) or an unused recovery code.
+
+`users.quota_bytes` overrides `DEFAULT_USER_QUOTA_GB`; quota checks walk the
+user's Private space on upload start, share-target save and Private copy.
+
+Search metadata is cached per user for 60 seconds (`searchIndex.ts`); mutations
+clear it. `/api/files` accepts `limit`/`offset`; the UI still filters locally.
 
 Temporary links store the owner and virtual path plus an expiry; the token itself
 is never stored. Expired rows are removed by the cleanup job.
@@ -243,15 +261,18 @@ processes at the same SQLite file without adding a locking/coordination layer.
 
 ## Verification
 
-There is no automated browser test suite and no CI workflow yet. Before shipping:
+CI runs typecheck, unit tests and a production build on every push/PR
+(`.github/workflows/ci.yml`). Locally:
 
 ```bash
 npm run typecheck
+npm test
 npm run build
 npm audit
 ```
 
-Then check the affected flows against the live TLS service:
+There is still no automated browser/E2E suite; check the affected flows against
+the live TLS service:
 
 - sign in and session persistence;
 - Public and Private browsing;

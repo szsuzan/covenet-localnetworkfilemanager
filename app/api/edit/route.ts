@@ -5,6 +5,7 @@ import { apiUser, fail } from "@/lib/api";
 import { db } from "@/lib/db";
 import { kindOf } from "@/lib/kinds";
 import { createLimiter } from "@/lib/limits";
+import { allowRequest } from "@/lib/rateLimit";
 import { relPath, resolveUserPath } from "@/lib/paths";
 
 export const runtime = "nodejs";
@@ -29,6 +30,9 @@ const CROPS: Record<Exclude<Recipe["crop"], "none">, [number, number]> = {
 export async function GET(req: NextRequest) {
   const user = await apiUser();
   if (!user) return fail("Not signed in", 401);
+  if (!allowRequest(`edit:${user.id}`, 60, 60_000)) {
+    return fail("Too many edit requests. Try again shortly.", 429);
+  }
   const rel = new URL(req.url).searchParams.get("path") || "";
 
   try {

@@ -17,6 +17,9 @@ import { getMediaMeta } from "@/lib/mediaMeta";
 import { recordHash } from "@/lib/hashes";
 import { diskStats } from "@/lib/usage";
 import { recordOwner } from "@/lib/owners";
+import { allowRequest } from "@/lib/rateLimit";
+import { quotaError } from "@/lib/quota";
+import { invalidateSearchIndex } from "@/lib/searchIndex";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -44,6 +47,9 @@ export async function POST(req: NextRequest) {
   const user = await apiUser();
   if (!user) return fail("Not signed in", 401);
   if (!user.canUpload) return fail("Your account cannot upload", 403);
+  if (!allowRequest(`upload-start:${user.id}`, 600, 60_000)) {
+    return fail("Too many uploads. Try again shortly.", 429);
+  }
 
   const body = (await req.json().catch(() => null)) as
     | { action?: string; id?: string; dir?: string; name?: string; size?: number }
@@ -88,6 +94,8 @@ export async function POST(req: NextRequest) {
         fs.existsSync(partPath(body.id));
 
       if (!same) {
+        const overQuota = await quotaError(user, size);
+        if (overQuota) return fail(overQuota, 413);
         fs.rmSync(partPath(body.id), { force: true });
         fs.writeFileSync(
           metaPath(body.id),
@@ -139,6 +147,7 @@ export async function POST(req: NextRequest) {
       }
       // Hash in the background for duplicate detection.
       void recordHash(relPath(dest), dest, finalStat).catch(() => {});
+      invalidateSearchIndex();
       audit(user, "file.upload", virtual, req);
       return NextResponse.json({ path: virtual });
     } catch (error) {
@@ -187,6 +196,9 @@ export async function PUT(req: NextRequest) {
   const user = await apiUser();
   if (!user) return fail("Not signed in", 401);
   if (!user.canUpload) return fail("Your account cannot upload", 403);
+  if (!allowRequest(`upload-chunk:${user.id}`, 1200, 60_000)) {
+    return fail("Too many upload requests. Try again shortly.", 429);
+  }
 
   const params = new URL(req.url).searchParams;
   const id = params.get("id") || "";

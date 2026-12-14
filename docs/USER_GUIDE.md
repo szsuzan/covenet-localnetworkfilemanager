@@ -87,9 +87,9 @@ then select photos/videos in Files and choose **Add to album**. Removing an item
 from an album leaves the original file untouched; deleting an album never deletes
 files.
 
-Album owners can press **Share album**, choose users and optionally allow them to
-add their own photos/videos. Shared albums appear with the owner’s name; a
-read-only shared album cannot be added to.
+Album owners can press **Share album**, choose users and optionally allow each
+selected member to add their own photos/videos. Shared albums appear with the
+owner’s name; a read-only shared album cannot be added to.
 
 ### Install and share from a phone
 
@@ -228,7 +228,7 @@ Click a file to open the viewer.
 | Type | What you can do |
 |---|---|
 | Video | Plays automatically (muted first if the browser blocks sound), play/pause, seek, volume, playback speed, picture-in-picture, fullscreen, keyboard controls; resumes where you stopped; sidecar subtitles appear in the player menu when a `.srt`/`.vtt` sits next to the video |
-| Photo | Swipe left/right on a phone (or use the arrows) to move through photos **and videos** in the folder; zoom, pan, rotate, slideshow; the **i** button shows capture date, camera, dimensions and size; **Adjust** saves non-destructive rotate/straighten/brightness/crop presets for files you own (your Private files or Public files you created); read-only shared files cannot be adjusted; **Live** plays the paired MOV of a Live Photo |
+| Photo | Swipe left/right on a phone (or use the arrows) to move through photos **and videos** in the folder; zoom, pan, rotate, slideshow; the **i** button shows capture date, camera, dimensions and size; **Adjust** saves non-destructive rotate/straighten/brightness/crop presets for files you own, and thumbnails/timeline update to match; read-only shared files cannot be adjusted; **Live** plays the paired MOV of a Live Photo, which is no longer listed as a separate video |
 | PDF | Page navigation, zoom, fullscreen |
 | Audio | Play with standard browser controls |
 | Text | Read the file in the browser |
@@ -278,11 +278,14 @@ Open **Account security** to:
 
 - change your password;
 - enable or disable TOTP two-factor authentication;
+- create one-time recovery codes;
 - sign out all of your sessions.
 
-Enabling 2FA shows a QR code and a secret. Scan it with an authenticator app, then
-enter a six-digit code to finish. Keep a recovery path: if you lose the
-authenticator, an admin must reset 2FA for you.
+Enabling 2FA shows a QR code, a secret and ten recovery codes. Scan the QR code,
+enter a six-digit code to finish, and store the recovery codes offline. Each
+recovery code works once at sign-in; create a fresh set from the same panel if
+you use them up. If both the authenticator and codes are lost, an admin must
+reset 2FA for you.
 
 ## Keyboard shortcuts
 

@@ -21,4 +21,5 @@ export type SessionUser = {
   displayName: string | null;
   bio: string | null;
   avatarVersion: number;
+  quotaBytes: number;
 };
