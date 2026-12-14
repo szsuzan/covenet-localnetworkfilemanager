@@ -104,7 +104,7 @@ function TimelineTile({
   );
 }
 
-export default function TimelinePanel() {
+export default function TimelinePanel({ canUpload = false }: { canUpload?: boolean }) {
   const [data, setData] = useState<TimelineResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -250,6 +250,7 @@ export default function TimelinePanel() {
           current={selected}
           onClose={() => setSelected(null)}
           onSelect={(item) => setSelected(item as MediaItem)}
+          canEditPrivate={canUpload}
         />
       ) : null}
     </div>

@@ -4,10 +4,13 @@ import sharp from "sharp";
 import { apiUser, fail } from "@/lib/api";
 import { db } from "@/lib/db";
 import { kindOf } from "@/lib/kinds";
+import { createLimiter } from "@/lib/limits";
 import { relPath, resolveUserPath } from "@/lib/paths";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
+
+const renderLimit = createLimiter(2);
 
 type Recipe = {
   rotate: number;
@@ -55,7 +58,7 @@ export async function GET(req: NextRequest) {
       });
     }
 
-    const buffer = await image.jpeg({ quality: 88 }).toBuffer();
+    const buffer = await renderLimit(() => image.jpeg({ quality: 88 }).toBuffer());
     return new NextResponse(new Uint8Array(buffer), {
       headers: {
         "Content-Type": "image/jpeg",

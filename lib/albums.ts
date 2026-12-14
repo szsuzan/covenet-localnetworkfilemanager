@@ -53,7 +53,10 @@ export function resolveAlbumMedia(
     .get(ownerId) as { username: string } | undefined;
   if (!owner) throw new Error("Not found");
 
-  const { abs } = resolveUserPath({ username: owner.username }, item.path);
+  // A shared/ path must be re-checked against the viewer's own grant, not the
+  // grant of whoever added it, so an album cannot re-share a read-only folder.
+  const resolveAs = item.path.startsWith("shared/") ? user : { username: owner.username };
+  const { abs } = resolveUserPath(resolveAs, item.path);
   const stat = fs.statSync(abs);
   if (!stat.isFile()) throw new Error("Not found");
   return { abs, stat, ownerId, virtual: rel, name: path.basename(abs) };

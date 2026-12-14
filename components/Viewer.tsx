@@ -42,11 +42,13 @@ export default function Viewer({
   current,
   onClose,
   onSelect,
+  canEditPrivate = false,
 }: {
   items: Item[];
   current: Item;
   onClose: () => void;
   onSelect: (item: Item) => void;
+  canEditPrivate?: boolean;
 }) {
   const siblings = items.filter((item) => !item.isDir && VIEWABLE.includes(item.kind));
   const index = siblings.findIndex((item) => item.path === current.path);
@@ -79,6 +81,7 @@ export default function Viewer({
         current={current}
         onClose={onClose}
         onSelect={onSelect}
+        canEditPrivate={canEditPrivate}
       />
     );
   }

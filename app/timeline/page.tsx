@@ -8,7 +8,7 @@ export default async function TimelinePage() {
   const user = await requireUser();
   return (
     <PageShell user={user} active="timeline">
-      <TimelinePanel />
+      <TimelinePanel canUpload={user.canUpload} />
     </PageShell>
   );
 }

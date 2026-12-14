@@ -51,12 +51,20 @@ export default function PhotoViewer({
   current,
   onClose,
   onSelect,
+  canEditPrivate = false,
 }: {
   items: Item[];
   current: Item;
   onClose: () => void;
   onSelect: (item: Item) => void;
+  canEditPrivate?: boolean;
 }) {
+  const canEdit =
+    current.path.startsWith("private/")
+      ? canEditPrivate
+      : current.path.startsWith("public/")
+        ? current.canDelete === true
+        : false;
   // Photos and videos share the swipe/arrow sequence; slideshow stays image-only.
   const media = items.filter((item) => item.kind === "image" || item.kind === "video");
   const index = media.findIndex((item) => item.path === current.path);
@@ -412,7 +420,7 @@ export default function PhotoViewer({
               <PlayIcon />
             </button>
           ) : null}
-          {!current.path.startsWith("album/") ? (
+          {canEdit ? (
             <button
               className="photo-icon-btn"
               onClick={() => {

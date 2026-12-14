@@ -1,6 +1,6 @@
 import fs from "node:fs";
-import { NextResponse, type NextRequest } from "next/server";
-import { apiUser, fail, originOk, safeError } from "@/lib/api";
+import { type NextRequest } from "next/server";
+import { apiUser, fail, jsonNoStore, originOk, safeError } from "@/lib/api";
 import { albumAccess, resolveAlbumMedia } from "@/lib/albums";
 import { db } from "@/lib/db";
 import { kindOf } from "@/lib/kinds";
@@ -99,15 +99,15 @@ export async function GET(req: NextRequest) {
   if (Number.isInteger(share) && share > 0) {
     const access = albumAccess(user, share);
     if (!access || access.album.owner_id !== user.id) return fail("Album not found", 404);
-    return NextResponse.json({ ...shareState(user.id, share), albums: listAlbums(user.id) });
+    return jsonNoStore({ ...shareState(user.id, share), albums: listAlbums(user.id) });
   }
 
   if (Number.isInteger(id) && id > 0) {
     if (!albumAccess(user, id)) return fail("Album not found", 404);
-    return NextResponse.json({ albums: listAlbums(user.id), items: albumItems(user, id) });
+    return jsonNoStore({ albums: listAlbums(user.id), items: albumItems(user, id) });
   }
 
-  return NextResponse.json({ albums: listAlbums(user.id) });
+  return jsonNoStore({ albums: listAlbums(user.id) });
 }
 
 export async function POST(req: NextRequest) {
@@ -135,7 +135,7 @@ export async function POST(req: NextRequest) {
       const info = db()
         .prepare("INSERT INTO albums (owner_id, name, created_at) VALUES (?, ?, ?)")
         .run(user.id, name, Date.now());
-      return NextResponse.json({ albums: listAlbums(user.id), id: Number(info.lastInsertRowid) });
+      return jsonNoStore({ albums: listAlbums(user.id), id: Number(info.lastInsertRowid) });
     }
 
     const id = Number(body.id);
@@ -146,7 +146,7 @@ export async function POST(req: NextRequest) {
     if (body.action === "delete") {
       if (access.album.owner_id !== user.id) return fail("Album not found", 404);
       db().prepare("DELETE FROM albums WHERE id = ?").run(id);
-      return NextResponse.json({ albums: listAlbums(user.id) });
+      return jsonNoStore({ albums: listAlbums(user.id) });
     }
 
     if (body.action === "add") {
@@ -162,13 +162,13 @@ export async function POST(req: NextRequest) {
           const stat = fs.statSync(abs);
           const kind = kindOf(abs);
           if (!stat.isFile() || (kind !== "image" && kind !== "video")) continue;
-          insert.run(id, rel, Date.now(), user.id);
-          added += 1;
+          const info = insert.run(id, rel, Date.now(), user.id);
+          added += Number(info.changes) || 0;
         } catch {
           /* skip inaccessible items */
         }
       }
-      return NextResponse.json({ albums: listAlbums(user.id), added });
+      return jsonNoStore({ albums: listAlbums(user.id), added });
     }
 
     if (body.action === "remove") {
@@ -185,11 +185,19 @@ export async function POST(req: NextRequest) {
         }
         db().prepare("DELETE FROM album_items WHERE rowid = ? AND album_id = ?").run(rowId, id);
       } else {
-        db()
-          .prepare("DELETE FROM album_items WHERE album_id = ? AND path = ?")
-          .run(id, body.path);
+        const rows = db()
+          .prepare("SELECT rowid AS rowid, owner_id FROM album_items WHERE album_id = ? AND path = ?")
+          .all(id, body.path) as Array<{ rowid: number; owner_id: number }>;
+        let removed = 0;
+        for (const row of rows) {
+          if (access.album.owner_id === user.id || row.owner_id === user.id) {
+            db().prepare("DELETE FROM album_items WHERE rowid = ? AND album_id = ?").run(row.rowid, id);
+            removed += 1;
+          }
+        }
+        if (removed === 0 && rows.length > 0) return fail("Not allowed", 403);
       }
-      return NextResponse.json({ albums: listAlbums(user.id) });
+      return jsonNoStore({ albums: listAlbums(user.id) });
     }
 
     if (body.action === "share") {
@@ -206,7 +214,7 @@ export async function POST(req: NextRequest) {
         "INSERT INTO album_shares (album_id, user_id, can_upload) VALUES (?, ?, ?)",
       );
       for (const userId of target) insert.run(id, userId, body.canUpload ? 1 : 0);
-      return NextResponse.json({ ...shareState(user.id, id), albums: listAlbums(user.id) });
+      return jsonNoStore({ ...shareState(user.id, id), albums: listAlbums(user.id) });
     }
 
     return fail("Unknown action");

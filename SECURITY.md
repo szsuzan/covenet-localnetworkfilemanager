@@ -27,8 +27,8 @@ session and file authorization for every request.
 | Sessions | `__Host-cove` cookie: `Secure`, `HttpOnly`, `SameSite=Lax`; SHA-256 token hashes, 30-day absolute + 7-day idle expiry, 10-session cap, revoke-all |
 | Passwords | bcrypt cost 12, minimum 8 chars with 3 character classes, no username, small common-password blocklist, forced change of the seeded default |
 | Login | Generic errors, dummy-hash timing equalisation, persisted throttling (10 per account+IP, 30 per account, 40 per IP), 15-minute lock, plus Cloudflare edge rate limits |
-| Second factor | Optional TOTP (SHA-1, 6 digits, 30 s, ±1 window), QR/secret setup, admin reset. Setup requires the current password (and a current code when already enabled); the new secret stays pending until verified, then all sessions are revoked. Enable it for every admin and verify in the Admin user list |
-| Session cache | `__Host-cove` is HttpOnly/Secure/SameSite=Lax; private media, thumbnails and previews are `private, no-store`; logout, password and 2FA changes send `Clear-Site-Data: "cache"` |
+| Second factor | Optional TOTP (SHA-1, 6 digits, 30 s, ±1 window), QR/secret setup, admin reset. Setup requires the current password (and a current code when already enabled); the new secret stays pending until verified, then all sessions are revoked. Login codes are single-use per time-step. Enable it for every admin and verify in the Admin user list |
+| Session cache | `__Host-cove` is HttpOnly/Secure/SameSite=Lax; private media, thumbnails and previews are `private, no-store`; authenticated metadata JSON (`/api/files`, `/api/albums`, `/api/live`) is `private, no-store`; logout, password and 2FA changes send `Clear-Site-Data: "cache"` |
 | CSRF | SameSite=Lax plus `Origin`/`Sec-Fetch-Site` validation on every mutation |
 | Browser | CSP `connect-src 'self'`, nosniff, SAMEORIGIN framing, `strict-origin-when-cross-origin` referrer, HSTS, Permissions-Policy, COOP/CORP, no `X-Powered-By` |
 | Public exposure | Cloudflare Tunnel serves the whole hostname (login, APIs, `/s/*` links); Cloudflare WAF, Bot Fight Mode and rate limits sit in front; direct origin ports blocked by UFW |
@@ -41,7 +41,8 @@ session and file authorization for every request.
 | Sharing | Private folders can be shared read-only with selected active users; recipients can stream/preview/download but cannot copy, write or re-share, and owner rename/move/delete revokes the grant |
 | Read-only accounts | `can_upload=0` blocks file mutations, uploads and trash restore/delete at the API and hides the controls |
 | Public links | 256-bit bearer links for files and folders, 1 hour to 7 days. Tokens are stored as SHA-256 hashes; paths are re-resolved inside the linked root with traversal and symlink checks. File previews are inline only for a safe extension allowlist (plus MOV video), downloads are forced attachments, and folder listings/ZIPs skip hidden files and symlinks. Pages are `no-store` and `noindex`; disabling the owner, renaming/moving/deleting the item or expiry revokes access |
-| Albums | Virtual collections with per-user owner/member access. Album media paths re-check membership and resolve the item creator's original path; removing an item never deletes the file |
+| Albums | Virtual collections with per-user owner/member access. Album media paths re-check membership; Private/Public items resolve through the item creator, while `shared/` items are re-resolved against the **viewer's own** folder grant so an album cannot re-share a read-only folder. Each member's identical virtual path is stored separately; removing an item never deletes the file |
+| Photo edits | Non-destructive recipes are writable only for files the user can modify: own Private files and Public files they own (admins: any Public file). Read-only accounts and read-only share recipients are refused. Recipes are `no-store` in the viewer |
 | Audit | Logins, failures, uploads, deletes/restores, admin changes, password and 2FA events |
 
 ## Residual risks (accepted)

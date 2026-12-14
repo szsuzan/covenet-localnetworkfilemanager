@@ -13,7 +13,7 @@ layers, and prefer deleting code over adding abstractions.
 | Video | `ffmpeg`/`ffprobe`, direct HTTP ranges, HLS for unsupported formats |
 | Images | `sharp` + ImageMagick fallback (HEIC/TIFF) |
 | PDF | `pdfjs-dist` with assets under `public/pdfjs/` |
-| Auth | bcrypt, hashed session tokens, optional TOTP |
+| Auth | bcrypt, hashed session tokens, optional TOTP with single-use codes |
 | TLS | Caddy on 3000 with a static local-CA certificate |
 | Archives | `yazl` ZIP streaming |
 | QR | `qrcode` |
@@ -192,17 +192,21 @@ the row. The Admin duplicate report scans uncached files in 8-second batches.
 
 `albums` and `album_items` store virtual photo/video collections; items point at
 the same files and are never copied. `album_items.owner_id` records who added an
-item so members can add from their own spaces. `album_shares` grants read-only or
-upload access per user. Album media uses `album/<albumId>/<rowid>` paths;
-`resolveMediaPath()` checks album membership in stream/thumb/preview/media/HLS
-and resolves the item creator's original path. The PWA manifest lives at
+item so members can add from their own spaces; the primary key is
+`(album_id, owner_id, path)` so two members can add the same-named file.
+`album_shares` grants read-only or upload access per user. Album media uses
+`album/<albumId>/<rowid>` paths; `resolveMediaPath()` checks album membership in
+stream/thumb/preview/media/HLS and resolves the item creator's original path.
+Items under `shared/` are resolved against the viewer's own grant instead, so an
+album cannot re-share a read-only folder. The PWA manifest lives at
 `app/manifest.ts`, the network-only service worker at `public/sw.js`, and
 `app/share/route.ts` receives Android share-target uploads into `Private/Shared`.
 
 `media_edits` stores non-destructive adjustment recipes (rotate, straighten,
-brightness, crop preset) keyed by storage-relative path; `/api/edit` renders the
-result for the viewer and the original file is never modified. Live Photo
-playback looks for a sibling MOV with the same basename.
+brightness, crop preset) keyed by storage-relative path; only the file owner
+(Private), Public owner or an admin may save one. `/api/edit` renders the result
+through a small render limiter, and the original file is never modified. Live
+Photo playback looks for a sibling MOV with the same basename.
 
 Temporary links store the owner and virtual path plus an expiry; the token itself
 is never stored. Expired rows are removed by the cleanup job.

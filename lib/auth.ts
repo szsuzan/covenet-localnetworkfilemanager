@@ -3,7 +3,7 @@ import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { compare, hashSync } from "bcryptjs";
 import { db, type SessionUser, type UserRow } from "./db";
-import { verifyTotp } from "./totp";
+import { matchTotpStep } from "./totp";
 
 const SECURE = process.env.COOKIE_SECURE === "1";
 export const COOKIE_NAME = SECURE ? "__Host-cove" : "cove_sid";
@@ -26,6 +26,16 @@ function dummyHash() {
 export type LoginResult =
   | { ok: true; token: string; user: SessionUser }
   | { ok: false; error: string; totpRequired?: boolean };
+
+/** TOTP codes are single-use: accept each time-step at most once per user. */
+export function consumeTotp(userId: number, secret: string, code: string) {
+  const step = matchTotpStep(secret, code);
+  if (step === null) return false;
+  const info = db()
+    .prepare("UPDATE users SET totp_last_step = ? WHERE id = ? AND totp_last_step < ?")
+    .run(step, userId, step);
+  return Number(info.changes) === 1;
+}
 
 export async function login(
   username: string,
@@ -53,8 +63,8 @@ export async function login(
         totpRequired: true,
       };
     }
-    if (!row.totp_secret || !verifyTotp(row.totp_secret, code)) {
-      return { ok: false, error: "Invalid authenticator code" };
+    if (!row.totp_secret || !consumeTotp(row.id, row.totp_secret, code)) {
+      return { ok: false, error: "Invalid or already used authenticator code" };
     }
   }
 

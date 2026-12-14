@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
-import { NextResponse, type NextRequest } from "next/server";
-import { apiUser, fail } from "@/lib/api";
+import { type NextRequest } from "next/server";
+import { apiUser, fail, jsonNoStore } from "@/lib/api";
 import { kindOf } from "@/lib/kinds";
 import { liveVideoFor } from "@/lib/live";
 import { resolveUserPath, virtualParent } from "@/lib/paths";
@@ -19,7 +19,7 @@ export async function GET(req: NextRequest) {
     const video = liveVideoFor(abs);
     if (!video || !fs.statSync(video).isFile()) return fail("No motion photo", 404);
     const videoPath = path.posix.join(virtualParent(rel), path.basename(video));
-    return NextResponse.json({ videoPath });
+    return jsonNoStore({ videoPath });
   } catch {
     return fail("Not found", 404);
   }

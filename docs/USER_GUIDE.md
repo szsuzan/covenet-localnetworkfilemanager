@@ -225,7 +225,7 @@ Click a file to open the viewer.
 | Type | What you can do |
 |---|---|
 | Video | Plays automatically (muted first if the browser blocks sound), play/pause, seek, volume, playback speed, picture-in-picture, fullscreen, keyboard controls; resumes where you stopped; sidecar subtitles appear in the player menu when a `.srt`/`.vtt` sits next to the video |
-| Photo | Swipe left/right on a phone (or use the arrows) to move through photos **and videos** in the folder; zoom, pan, rotate, slideshow; the **i** button shows capture date, camera, dimensions and size; **Adjust** saves non-destructive rotate/straighten/brightness/crop presets; **Live** plays the paired MOV of a Live Photo |
+| Photo | Swipe left/right on a phone (or use the arrows) to move through photos **and videos** in the folder; zoom, pan, rotate, slideshow; the **i** button shows capture date, camera, dimensions and size; **Adjust** saves non-destructive rotate/straighten/brightness/crop presets for files you own (your Private files or Public files you created); read-only shared files cannot be adjusted; **Live** plays the paired MOV of a Live Photo |
 | PDF | Page navigation, zoom, fullscreen |
 | Audio | Play with standard browser controls |
 | Text | Read the file in the browser |

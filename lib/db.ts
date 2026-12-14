@@ -18,6 +18,7 @@ CREATE TABLE IF NOT EXISTS users (
   totp_secret TEXT,
   totp_enabled INTEGER NOT NULL DEFAULT 0,
   totp_pending TEXT,
+  totp_last_step INTEGER NOT NULL DEFAULT 0,
   display_name TEXT,
   bio TEXT,
   avatar_ver INTEGER NOT NULL DEFAULT 0,
@@ -118,8 +119,8 @@ CREATE TABLE IF NOT EXISTS album_items (
   album_id INTEGER NOT NULL,
   path TEXT NOT NULL,
   added_at INTEGER NOT NULL,
-  owner_id INTEGER,
-  PRIMARY KEY (album_id, path),
+  owner_id INTEGER NOT NULL,
+  PRIMARY KEY (album_id, owner_id, path),
   FOREIGN KEY (album_id) REFERENCES albums(id) ON DELETE CASCADE
 );
 CREATE INDEX IF NOT EXISTS album_items_album ON album_items(album_id);
@@ -156,6 +157,41 @@ function ensureColumn(
   }
 }
 
+/** Rebuild album_items so two members can store the same virtual path. */
+function migrateAlbumItemsPk(database: DatabaseSync) {
+  const row = database
+    .prepare("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'album_items'")
+    .get() as { sql: string } | undefined;
+  if (!row || row.sql.includes("PRIMARY KEY (album_id, owner_id, path)")) return;
+
+  database.exec("PRAGMA foreign_keys = OFF");
+  try {
+    database.exec("BEGIN");
+    database.exec(`
+      CREATE TABLE album_items_new (
+        album_id INTEGER NOT NULL,
+        path TEXT NOT NULL,
+        added_at INTEGER NOT NULL,
+        owner_id INTEGER NOT NULL,
+        PRIMARY KEY (album_id, owner_id, path),
+        FOREIGN KEY (album_id) REFERENCES albums(id) ON DELETE CASCADE
+      )`);
+    database.exec(`
+      INSERT INTO album_items_new (rowid, album_id, path, added_at, owner_id)
+      SELECT i.rowid, i.album_id, i.path, i.added_at, COALESCE(i.owner_id, a.owner_id)
+      FROM album_items i JOIN albums a ON a.id = i.album_id`);
+    database.exec("DROP TABLE album_items");
+    database.exec("ALTER TABLE album_items_new RENAME TO album_items");
+    database.exec("CREATE INDEX IF NOT EXISTS album_items_album ON album_items(album_id)");
+    database.exec("COMMIT");
+  } catch (error) {
+    database.exec("ROLLBACK");
+    throw error;
+  } finally {
+    database.exec("PRAGMA foreign_keys = ON");
+  }
+}
+
 function open(): DatabaseSync {
   if (globalForDb.__coveDb) return globalForDb.__coveDb;
   const database = new DatabaseSync(path.join(dataDir, "app.db"));
@@ -170,10 +206,12 @@ function open(): DatabaseSync {
   ensureColumn(database, "users", "totp_secret", "TEXT");
   ensureColumn(database, "users", "totp_enabled", "INTEGER NOT NULL DEFAULT 0");
   ensureColumn(database, "users", "totp_pending", "TEXT");
+  ensureColumn(database, "users", "totp_last_step", "INTEGER NOT NULL DEFAULT 0");
   ensureColumn(database, "users", "display_name", "TEXT");
   ensureColumn(database, "users", "bio", "TEXT");
   ensureColumn(database, "users", "avatar_ver", "INTEGER NOT NULL DEFAULT 0");
   ensureColumn(database, "album_items", "owner_id", "INTEGER");
+  migrateAlbumItemsPk(database);
   ensureColumn(database, "sessions", "last_seen", "INTEGER NOT NULL DEFAULT 0");
   database.prepare("UPDATE sessions SET last_seen = ? WHERE last_seen = 0").run(Date.now());
 

@@ -2057,6 +2057,7 @@ export default function FileBrowser({
           current={viewer}
           onClose={closeViewer}
           onSelect={selectViewer}
+          canEditPrivate={user.canUpload}
         />
       ) : null}
 

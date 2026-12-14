@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
-import { NextResponse, type NextRequest } from "next/server";
-import { apiUser, fail, originOk, safeError } from "@/lib/api";
+import { type NextRequest } from "next/server";
+import { apiUser, fail, jsonNoStore, originOk, safeError } from "@/lib/api";
 import type { SessionUser } from "@/lib/db";
 import { kindOf } from "@/lib/kinds";
 import {
@@ -158,7 +158,7 @@ export async function GET(req: NextRequest) {
   if (!user) return fail("Not signed in", 401);
   const rel = new URL(req.url).searchParams.get("path") || "";
   try {
-    return NextResponse.json(await list(user, rel));
+    return jsonNoStore(await list(user, rel));
   } catch (error) {
     return fail(safeError(error, "Could not read folder"), 404);
   }
@@ -201,7 +201,7 @@ export async function POST(req: NextRequest) {
       await fs.promises.mkdir(abs);
       recordOwner(target, user.id);
       audit(user, "folder.create", target, req);
-      return NextResponse.json({ ok: true, path: target });
+      return jsonNoStore({ ok: true, path: target });
     }
 
     if (body.action === "rename") {
@@ -224,7 +224,7 @@ export async function POST(req: NextRequest) {
       revokePrivateRefs(virtual);
       revokePublicRefs(virtual);
       audit(user, "file.rename", `${virtual} -> ${name}`, req);
-      return NextResponse.json({
+      return jsonNoStore({
         ok: true,
         path: next,
       });
@@ -259,7 +259,7 @@ export async function POST(req: NextRequest) {
       revokePrivateRefs(virtual);
       revokePublicRefs(virtual);
       audit(user, "file.move", `${virtual} -> ${destVirtual}`, req);
-      return NextResponse.json({
+      return jsonNoStore({
         ok: true,
         path: movedPath,
       });
@@ -295,7 +295,7 @@ export async function POST(req: NextRequest) {
       const copiedStat = await fs.promises.stat(dest);
       void recordHash(relPath(dest), dest, copiedStat).catch(() => {});
       audit(user, "file.copy", `${virtual} -> ${destVirtual}`, req);
-      return NextResponse.json({
+      return jsonNoStore({
         ok: true,
         path: copiedPath,
       });
@@ -322,7 +322,7 @@ export async function POST(req: NextRequest) {
       revokePrivateRefs(virtual);
       revokePublicRefs(virtual);
       audit(user, "file.delete", virtual, req);
-      return NextResponse.json({ ok: true });
+      return jsonNoStore({ ok: true });
     }
 
     return fail("Unknown action");

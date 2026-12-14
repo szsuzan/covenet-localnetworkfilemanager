@@ -6,6 +6,13 @@ export function fail(message: string, status = 400) {
   return NextResponse.json({ error: message }, { status });
 }
 
+/** JSON for signed-in metadata: never let it persist in a shared browser cache. */
+export function jsonNoStore<T>(data: T, init?: ResponseInit) {
+  const res = NextResponse.json(data, init);
+  res.headers.set("Cache-Control", "private, no-store");
+  return res;
+}
+
 export async function apiUser(): Promise<SessionUser | null> {
   const user = await getCurrentUser();
   if (!user) return null;

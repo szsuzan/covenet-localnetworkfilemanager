@@ -54,9 +54,10 @@ function hotp(secret: string, counter: number) {
   return String(code % 1_000_000).padStart(6, "0");
 }
 
-export function verifyTotp(secret: string, token: string, window = 1) {
+/** Return the matched time-step, or null when the code is not valid. */
+export function matchTotpStep(secret: string, token: string, window = 1) {
   const clean = token.replace(/\s+/g, "");
-  if (!/^\d{6}$/.test(clean)) return false;
+  if (!/^\d{6}$/.test(clean)) return null;
   const counter = Math.floor(Date.now() / 30_000);
   for (let offset = -window; offset <= window; offset += 1) {
     const expected = hotp(secret, counter + offset);
@@ -64,10 +65,14 @@ export function verifyTotp(secret: string, token: string, window = 1) {
       expected.length === clean.length &&
       crypto.timingSafeEqual(Buffer.from(expected), Buffer.from(clean))
     ) {
-      return true;
+      return counter + offset;
     }
   }
-  return false;
+  return null;
+}
+
+export function verifyTotp(secret: string, token: string, window = 1) {
+  return matchTotpStep(secret, token, window) !== null;
 }
 
 export function otpauthUrl(secret: string, username: string, issuer = "Cove") {
