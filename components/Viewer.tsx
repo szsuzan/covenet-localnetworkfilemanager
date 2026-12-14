@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { Item } from "./types";
 import VideoPlayer from "./VideoPlayer";
 import PhotoViewer from "./PhotoViewer";
@@ -54,8 +54,34 @@ export default function Viewer({
   const index = siblings.findIndex((item) => item.path === current.path);
   const previous = index > 0 ? siblings[index - 1] : null;
   const next = index >= 0 && index < siblings.length - 1 ? siblings[index + 1] : null;
-  const stream = `/api/stream?path=${encodeURIComponent(current.path)}`;
+  const stream = `/api/stream?path=${encodeURIComponent(current.path)}&v=${current.mtime}`;
   const download = `${stream}&download=1`;
+  const touchStart = useRef<{ x: number; y: number; at: number } | null>(null);
+
+  function onTouchStart(event: React.TouchEvent<HTMLDivElement>) {
+    const target = event.target as HTMLElement | null;
+    if (target?.closest("input, button, a, select, textarea")) {
+      touchStart.current = null;
+      return;
+    }
+    const touch = event.touches[0];
+    if (!touch) return;
+    touchStart.current = { x: touch.clientX, y: touch.clientY, at: Date.now() };
+  }
+
+  function onTouchEnd(event: React.TouchEvent<HTMLDivElement>) {
+    const start = touchStart.current;
+    touchStart.current = null;
+    if (!start) return;
+    const touch = event.changedTouches[0];
+    if (!touch) return;
+    const dx = touch.clientX - start.x;
+    const dy = touch.clientY - start.y;
+    if (Date.now() - start.at > 1500) return;
+    if (Math.abs(dx) < 50 || Math.abs(dx) < Math.abs(dy) * 1.2) return;
+    if (dx < 0 && next) onSelect(next);
+    else if (dx > 0 && previous) onSelect(previous);
+  }
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
@@ -103,7 +129,10 @@ export default function Viewer({
         </button>
       </div>
 
-      <div className="viewer-stage">
+      <div
+        className="viewer-stage"
+        {...(current.kind === "pdf" ? {} : { onTouchStart, onTouchEnd })}
+      >
         {current.kind === "video" ? (
           <VideoPlayer key={current.path} item={current} />
         ) : current.kind === "audio" ? (

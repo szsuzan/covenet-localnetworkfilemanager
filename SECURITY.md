@@ -28,7 +28,7 @@ session and file authorization for every request.
 | Passwords | bcrypt cost 12, minimum 8 chars with 3 character classes, no username, small common-password blocklist, forced change of the seeded default |
 | Login | Generic errors, dummy-hash timing equalisation, persisted throttling (10 per account+IP, 30 per account, 40 per IP), 15-minute lock, plus Cloudflare edge rate limits |
 | Second factor | Optional TOTP (SHA-1, 6 digits, 30 s, ±1 window), QR/secret setup, admin reset. Setup requires the current password (and a current code when already enabled); the new secret stays pending until verified, then all sessions are revoked. Login codes are single-use per time-step. Enable it for every admin and verify in the Admin user list |
-| Session cache | `__Host-cove` is HttpOnly/Secure/SameSite=Lax; private media, thumbnails and previews are `private, no-store`; authenticated metadata JSON (`/api/files`, `/api/albums`, `/api/live`) is `private, no-store`; logout, password and 2FA changes send `Clear-Site-Data: "cache"` |
+| Session cache | `__Host-cove` is HttpOnly/Secure/SameSite=Lax; authenticated metadata JSON (`/api/files`, `/api/albums`, `/api/live`) is `private, no-store`. Versioned private media is cached to keep browsing fast (`/api/stream` 1 day; thumbnails/previews 1 year immutable); logout, password and 2FA changes send `Clear-Site-Data: "cache"` |
 | CSRF | SameSite=Lax plus `Origin`/`Sec-Fetch-Site` validation on every mutation |
 | Browser | CSP `connect-src 'self'`, nosniff, SAMEORIGIN framing, `strict-origin-when-cross-origin` referrer, HSTS, Permissions-Policy, COOP/CORP, no `X-Powered-By` |
 | Public exposure | Cloudflare Tunnel serves the whole hostname (login, APIs, `/s/*` links); Cloudflare WAF, Bot Fight Mode and rate limits sit in front; direct origin ports blocked by UFW |
@@ -91,7 +91,11 @@ session and file authorization for every request.
 15. **Sessions are bearer cookies.** `__Host-cove` is HttpOnly/Secure/SameSite,
     sessions expire and are revoked on password/2FA changes, and logout sends
     `Clear-Site-Data: "cache"`; any stolen cookie is still valid until it expires.
-16. **Regression tests and CI are not yet present.** Security fixes are verified
+16. **Private media cache survives an unclean exit.** Versioned media may remain
+    in a browser cache if the tab is closed or killed without signing out; logout
+    and password/2FA changes send `Clear-Site-Data: "cache"`. Use a private
+    window on shared machines.
+17. **Regression tests and CI are not yet present.** Security fixes are verified
     manually; a smoke suite is the main engineering gap.
 
 ## Certificates

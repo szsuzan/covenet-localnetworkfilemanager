@@ -16,6 +16,12 @@ export async function GET(req: NextRequest) {
 
   const params = new URL(req.url).searchParams;
   const width = thumbWidth(params.get("w"));
+  const version = params.get("v");
+  // Versioned URLs are immutable; album/home covers pass 0 and stay fresh for 1h.
+  const cacheControl =
+    version && version !== "0"
+      ? "private, max-age=31536000, immutable"
+      : "private, max-age=3600";
   const trashId = params.get("trash");
   let abs: string;
   let displayName: string;
@@ -73,7 +79,7 @@ export async function GET(req: NextRequest) {
     headers: {
       "Content-Type": "image/jpeg",
       "Content-Length": String(buffer.length),
-      "Cache-Control": "private, no-store",
+      "Cache-Control": cacheControl,
     },
   });
 }

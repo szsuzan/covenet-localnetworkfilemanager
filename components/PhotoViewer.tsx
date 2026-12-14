@@ -16,6 +16,7 @@ import {
   ZoomOutIcon,
 } from "./icons";
 import { formatBytes } from "./format";
+import { thumbSrc } from "./thumb";
 
 type MediaMeta = {
   takenAt: number | null;
@@ -184,7 +185,8 @@ export default function PhotoViewer({
       const image = new Image();
       image.src = imageUrl(item);
     }
-  }, [previous, next]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [previous?.path, previous?.mtime, next?.path, next?.mtime]);
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
@@ -362,6 +364,11 @@ export default function PhotoViewer({
 
   function onTouchStart(event: React.TouchEvent<HTMLDivElement>) {
     showUi();
+    const target = event.target as HTMLElement | null;
+    if (target?.closest("button, a, input, select, textarea")) {
+      touchStart.current = null;
+      return;
+    }
     if (scale > 1) {
       touchStart.current = null;
       return;
@@ -379,8 +386,8 @@ export default function PhotoViewer({
     if (!touch) return;
     const dx = touch.clientX - start.x;
     const dy = touch.clientY - start.y;
-    if (Date.now() - start.at > 900) return;
-    if (Math.abs(dx) < 60 || Math.abs(dx) < Math.abs(dy) * 1.4) return;
+    if (Date.now() - start.at > 1500) return;
+    if (Math.abs(dx) < 50 || Math.abs(dx) < Math.abs(dy) * 1.2) return;
     if (dx < 0 && next) onSelect(next);
     else if (dx > 0 && previous) onSelect(previous);
   }
@@ -388,6 +395,7 @@ export default function PhotoViewer({
   const displaySrc = recipe
     ? `/api/edit?path=${encodeURIComponent(current.path)}&v=${current.mtime}&e=${editVersion}`
     : imageUrl(current);
+  const placeholderSrc = thumbSrc(current.path, current.mtime, 960);
 
   return (
     <div
@@ -473,10 +481,20 @@ export default function PhotoViewer({
         }}
       >
         <img
+          className="photo-placeholder"
+          src={placeholderSrc}
+          alt=""
+          aria-hidden="true"
+          draggable={false}
+        />
+        <img
           className="photo-img"
+          key={current.path}
           src={displaySrc}
           alt={current.name}
           draggable={false}
+          decoding="async"
+          fetchPriority="high"
           style={{
             transform: `translate(${offset.x}px, ${offset.y}px) scale(${scale}) rotate(${rotation}deg)`,
             transition: dragging ? "none" : "transform 0.18s ease",

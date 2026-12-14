@@ -44,8 +44,9 @@ async function handler(req: NextRequest, head: boolean) {
     "Content-Type": forceDownload && !download ? "application/octet-stream" : mimeOf(name),
     "Accept-Ranges": "bytes",
     "Content-Disposition": contentDisposition(name, forceDownload),
-    // Never let a shared browser profile replay private media after logout.
-    "Cache-Control": "private, no-store",
+    // Inline media is versioned by mtime; downloads stay uncached. Logout still
+    // sends Clear-Site-Data, so a shared profile does not keep private media.
+    "Cache-Control": forceDownload ? "private, no-store" : "private, max-age=86400",
     "ETag": etag,
     "Last-Modified": stat.mtime.toUTCString(),
     "X-Content-Type-Options": "nosniff",
