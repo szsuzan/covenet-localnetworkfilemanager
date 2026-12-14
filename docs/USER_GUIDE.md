@@ -42,6 +42,9 @@ lowercase, uppercase, numbers, symbols.
 
 The left sidebar (or bottom navigation on a phone) has:
 
+On narrow screens, tap the menu button in the top bar to open the full sidebar
+drawer; the bottom bar keeps the five most-used sections.
+
 | Section | What it shows |
 |---|---|
 | **Home** | A public overview with continue watching, recent videos, albums and folders |

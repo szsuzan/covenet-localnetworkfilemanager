@@ -30,6 +30,7 @@ import {
   ListIcon,
   LockIcon,
   LogoutIcon,
+  MenuIcon,
   PlusIcon,
   ScissorsIcon,
   SearchIcon,
@@ -257,6 +258,7 @@ export default function FileBrowser({
   const [dragging, setDragging] = useState(false);
   const [dragOverPath, setDragOverPath] = useState("");
   const [menuOpen, setMenuOpen] = useState(false);
+  const [drawerOpen, setDrawerOpen] = useState(false);
   const [visibleCount, setVisibleCount] = useState(PAGE_SIZE);
   const moreRef = useRef<HTMLDivElement>(null);
   const [toasts, setToasts] = useState<Array<{ id: number; text: string }>>([]);
@@ -284,6 +286,20 @@ export default function FileBrowser({
   tasksRef.current = tasks;
   const wakeLock = useRef<WakeLockSentinel | null>(null);
   const resumeUpload = useRef<(task: Task) => Promise<void>>(async () => {});
+
+  useEffect(() => {
+    if (!drawerOpen) return;
+    const previous = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setDrawerOpen(false);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => {
+      document.body.style.overflow = previous;
+      window.removeEventListener("keydown", onKey);
+    };
+  }, [drawerOpen]);
 
   async function load(target: string, quiet = false) {
     const seq = ++loadSeq.current;
@@ -1272,13 +1288,25 @@ export default function FileBrowser({
       onDragLeave={onDragLeave}
       onDrop={(event) => void onDrop(event)}
     >
-      <aside className="sidebar">
+      <aside className={`sidebar ${drawerOpen ? "drawer-open" : ""}`}>
         <a className="brand sidebar-brand" href="/files">
           <img className="brand-logo" src="/covenet-icon.png" alt="" />
           <span>CoveNet</span>
         </a>
+        <button
+          className="icon-btn drawer-close"
+          onClick={() => setDrawerOpen(false)}
+          aria-label="Close menu"
+        >
+          <CloseIcon />
+        </button>
 
-        <nav className="side-nav">
+        <nav
+          className="side-nav"
+          onClick={(event) => {
+            if ((event.target as HTMLElement).closest("a, button")) setDrawerOpen(false);
+          }}
+        >
           <div className="side-label">Library</div>
           <button
             className={`side-link ${mode === "files" && !inPublic && !inPrivate && !inShared ? "active" : ""}`}
@@ -1375,9 +1403,20 @@ export default function FileBrowser({
           </div>
         </div>
       </aside>
+      {drawerOpen ? (
+        <div className="drawer-backdrop" onClick={() => setDrawerOpen(false)} aria-hidden="true" />
+      ) : null}
 
       <div className="app-main">
         <header className="topbar">
+          <button
+            className="icon-btn menu-btn"
+            onClick={() => setDrawerOpen(true)}
+            aria-label="Open menu"
+            aria-expanded={drawerOpen}
+          >
+            <MenuIcon />
+          </button>
           <a className="brand mobile-brand" href="/files">
             <img className="brand-logo" src="/covenet-icon.png" alt="" />
             <span>CoveNet</span>

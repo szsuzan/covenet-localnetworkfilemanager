@@ -33,6 +33,11 @@ export const ImageIcon = (p: Props) => (
     <path d="m4 17 5-5 4 4 3-3 4 4" />
   </Svg>
 );
+export const MenuIcon = (p: Props) => (
+  <Svg {...p}>
+    <path d="M4 7h16M4 12h16M4 17h16" />
+  </Svg>
+);
 export const VideoIcon = (p: Props) => (
   <Svg {...p}>
     <rect x="3" y="5" width="18" height="14" rx="2" />
