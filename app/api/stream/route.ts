@@ -44,8 +44,8 @@ async function handler(req: NextRequest, head: boolean) {
     "Content-Type": forceDownload && !download ? "application/octet-stream" : mimeOf(name),
     "Accept-Ranges": "bytes",
     "Content-Disposition": contentDisposition(name, forceDownload),
-    // Safe because media URLs include the mtime as a cache-busting version.
-    "Cache-Control": download ? "private, no-store" : "private, max-age=86400",
+    // Never let a shared browser profile replay private media after logout.
+    "Cache-Control": "private, no-store",
     "ETag": etag,
     "Last-Modified": stat.mtime.toUTCString(),
     "X-Content-Type-Options": "nosniff",

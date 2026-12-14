@@ -18,6 +18,7 @@ export default function SecurityPanel({ user }: { user: SessionUser }) {
   const [notice, setNotice] = useState("");
 
   const [setup, setSetup] = useState<Setup | null>(null);
+  const [setupPassword, setSetupPassword] = useState("");
   const [code, setCode] = useState("");
   const [twoFactorError, setTwoFactorError] = useState("");
   const [twoFactorBusy, setTwoFactorBusy] = useState(false);
@@ -65,11 +66,12 @@ export default function SecurityPanel({ user }: { user: SessionUser }) {
       const res = await fetch("/api/auth", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ action: "2fa-setup" }),
+        body: JSON.stringify({ action: "2fa-setup", current: setupPassword }),
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(data.error || "Could not start 2FA setup");
       setSetup(data);
+      setSetupPassword("");
     } catch (error) {
       setTwoFactorError(error instanceof Error ? error.message : "Could not start 2FA");
     } finally {
@@ -315,8 +317,25 @@ export default function SecurityPanel({ user }: { user: SessionUser }) {
                     </span>
                   </div>
                   {twoFactorError ? <div className="form-error">{twoFactorError}</div> : null}
+                  <div className="field">
+                    <label>Current password</label>
+                    <input
+                      type="password"
+                      autoComplete="current-password"
+                      value={setupPassword}
+                      onChange={(event) => setSetupPassword(event.target.value)}
+                      required
+                    />
+                    <span className="form-hint">
+                      Required to replace or start a second factor.
+                    </span>
+                  </div>
                   <div style={{ marginTop: 6 }}>
-                    <button className="btn" onClick={() => void startTwoFactor()} disabled={twoFactorBusy}>
+                    <button
+                      className="btn"
+                      onClick={() => void startTwoFactor()}
+                      disabled={twoFactorBusy || !setupPassword}
+                    >
                       <StarIcon /> {twoFactorBusy ? "Preparing…" : "Enable 2FA"}
                     </button>
                   </div>

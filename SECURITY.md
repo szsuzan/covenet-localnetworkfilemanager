@@ -27,7 +27,8 @@ session and file authorization for every request.
 | Sessions | `__Host-cove` cookie: `Secure`, `HttpOnly`, `SameSite=Lax`; SHA-256 token hashes, 30-day absolute + 7-day idle expiry, 10-session cap, revoke-all |
 | Passwords | bcrypt cost 12, minimum 8 chars with 3 character classes, no username, small common-password blocklist, forced change of the seeded default |
 | Login | Generic errors, dummy-hash timing equalisation, persisted throttling (10 per account+IP, 30 per account, 40 per IP), 15-minute lock, plus Cloudflare edge rate limits |
-| Second factor | Optional TOTP (SHA-1, 6 digits, 30 s, ±1 window), QR/secret setup, admin reset. Enable it for every admin and verify in the Admin user list |
+| Second factor | Optional TOTP (SHA-1, 6 digits, 30 s, ±1 window), QR/secret setup, admin reset. Setup requires the current password (and a current code when already enabled); the new secret stays pending until verified, then all sessions are revoked. Enable it for every admin and verify in the Admin user list |
+| Session cache | `__Host-cove` is HttpOnly/Secure/SameSite=Lax; private media, thumbnails and previews are `private, no-store`; logout, password and 2FA changes send `Clear-Site-Data: "cache"` |
 | CSRF | SameSite=Lax plus `Origin`/`Sec-Fetch-Site` validation on every mutation |
 | Browser | CSP `connect-src 'self'`, nosniff, SAMEORIGIN framing, `strict-origin-when-cross-origin` referrer, HSTS, Permissions-Policy, COOP/CORP, no `X-Powered-By` |
 | Public exposure | Cloudflare Tunnel serves the whole hostname (login, APIs, `/s/*` links); Cloudflare WAF, Bot Fight Mode and rate limits sit in front; direct origin ports blocked by UFW |
@@ -83,12 +84,12 @@ session and file authorization for every request.
 13. **Temporary links are bearer tokens.** Anyone who obtains the URL can view
     or download the linked file or folder until it expires. Treat the link as
     sensitive; link pages are `no-store`/`noindex`, but the URL itself is enough.
-14. **2FA setup does not require the current password.** A live session can
-    replace the TOTP secret and disable 2FA; require a password and existing code
-    before changing a second factor.
-15. **The admin account must have TOTP enabled.** At the 2026-12-13 review it did
-    not; public login was protected by password, app throttling and Cloudflare
-    rate limits only.
+14. **The admin account must have TOTP enabled.** `site-admin` is the only admin and
+    has TOTP enabled; public login is additionally protected by app throttling
+    and Cloudflare rate limits.
+15. **Sessions are bearer cookies.** `__Host-cove` is HttpOnly/Secure/SameSite,
+    sessions expire and are revoked on password/2FA changes, and logout sends
+    `Clear-Site-Data: "cache"`; any stolen cookie is still valid until it expires.
 16. **Regression tests and CI are not yet present.** Security fixes are verified
     manually; a smoke suite is the main engineering gap.
 
@@ -109,7 +110,7 @@ session and file authorization for every request.
 ## Operational checklist
 
 - [ ] Install the CoveNet CA on every LAN client before using it
-- [ ] Enable 2FA for the `admin` account and every admin
+- [x] Enable 2FA for every admin (`site-admin`); setup now requires the current password
 - [ ] Re-run `./deploy/issue-cert.sh` after an IP change and before it expires
 - [ ] Restrict SSH to the LAN/Tailscale and use keys
 - [ ] Point `BACKUP_DEST` at an external, ideally encrypted, destination and run a restore drill
@@ -119,7 +120,8 @@ session and file authorization for every request.
 - [ ] Verify `files/latest` after each backup run and keep one off-disk copy
 - [ ] Review the audit log after adding users or changing roles
 - [ ] Run the app as a dedicated, unprivileged user with a hardened systemd unit
-- [ ] Add regression tests/CI and a `/api/health` + backup-freshness alert
+- [x] Health endpoint and a 30-minute systemd health timer (app, backup freshness, disk)
+- [ ] Add regression tests/CI
 
 ## Reporting
 

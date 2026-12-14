@@ -85,7 +85,7 @@ export async function GET(req: NextRequest) {
     headers: {
       "Content-Type": "image/jpeg",
       "Content-Length": String(buffer.length),
-      "Cache-Control": "private, max-age=31536000, immutable",
+      "Cache-Control": "private, no-store",
     },
   });
 }

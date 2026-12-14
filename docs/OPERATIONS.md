@@ -163,7 +163,14 @@ curl -s --cacert public/cove-ca.crt -o /dev/null -w '%{http_code}\n' \
 curl -s -o /dev/null -w '%{http_code}\n' https://cove.example.com/login
 systemctl --user is-active fileshare cove-caddy cloudflared-cove
 test -e /home/user/Backups/Cove/last-backup.txt && cat /home/user/Backups/Cove/last-backup.txt
+curl -fsS http://127.0.0.1:3100/api/health
+systemctl --user list-timers fileshare-health.timer --no-pager
 ```
+
+`fileshare-health.timer` runs `scripts/healthcheck.sh` every 30 minutes and
+checks the app endpoint, backup freshness (two days) and free disk space (10 GB).
+A failure is logged to the journal and, if set, posted to `COVE_ALERT_URL` and
+shown with `notify-send`.
 
 Expected: HTTP `308` to `https://…:3000/login`; LAN and public HTTPS `200`;
 all three services `active`; the backup timestamp is younger than two days.
@@ -378,6 +385,29 @@ dashboard.
 
 The certificate lives outside the backup; regenerate it with
 `./deploy/issue-cert.sh` if the machine changes.
+
+## Cloudflare
+
+The public hostname is proxied through Cloudflare Tunnel; the origin only listens
+on `127.0.0.1:3100` and UFW blocks direct public access.
+
+Verified on 2026-12-14 with a scoped API token:
+
+- SSL mode strict, TLS 1.2+, Always Use HTTPS, Browser Integrity Check on;
+- Bot Fight Mode on, JS detections on, AI bot/crawler/training protections off;
+- zone rulesets present: `Cove managed rules` (`http_request_firewall_managed`),
+  `Cove cache bypass` (`http_request_cache_settings`), `Cove login rate limit`
+  (`http_ratelimit`), plus the managed Cloudflare/DDoS rulesets;
+- a login burst from the edge still returns `429`.
+
+The token can list rulesets and read Bot Fight Mode but not ruleset entrypoint
+contents (`request is not authorized`), so rule expressions were last checked in
+the dashboard. Review them there after any plan or ruleset change. The legacy
+`Portfolio bot protection` and `Portfolio origin secret` rules target
+`example.com`, not the Cove hostname, and can be left alone.
+
+`__Host-` cookies, `Clear-Site-Data` on logout and `no-store` media are app-side;
+Cloudflare cache rules must not cache `/api/`, `/s/` or authenticated pages.
 
 ## Updates
 

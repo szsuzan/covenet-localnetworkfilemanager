@@ -60,6 +60,7 @@ app/
   api/subs/          private sidecar subtitle tracks (SRT → WebVTT)
   api/zip/            streamed ZIP downloads
   api/trash/, favorites/, recent/, watch/, search/, home/
+  api/health/        DB/storage readiness probe for the health timer
   api/timeline/      EXIF capture-date timeline (Public + Private + shared)
   api/meta/          EXIF/video metadata for the details panel
   api/albums/        virtual photo/video albums

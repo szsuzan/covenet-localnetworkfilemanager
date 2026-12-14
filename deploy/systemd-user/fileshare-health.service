@@ -1,0 +1,6 @@
+[Unit]
+Description=Check CoveNet health, backup freshness and disk space
+
+[Service]
+Type=oneshot
+ExecStart=%h/Development/InternalWebSharing/scripts/healthcheck.sh

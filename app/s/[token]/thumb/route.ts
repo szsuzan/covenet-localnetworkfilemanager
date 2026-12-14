@@ -71,7 +71,7 @@ export async function GET(
     headers: {
       "Content-Type": "image/jpeg",
       "Content-Length": String(buffer.length),
-      "Cache-Control": "private, max-age=86400",
+      "Cache-Control": "private, no-store",
       "X-Content-Type-Options": "nosniff",
       "X-Robots-Tag": "noindex",
     },

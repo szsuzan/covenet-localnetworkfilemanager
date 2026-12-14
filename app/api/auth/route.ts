@@ -24,6 +24,11 @@ import { generateTotpSecret, otpauthUrl, verifyTotp } from "@/lib/totp";
 
 export const runtime = "nodejs";
 
+function withClearedCache(res: NextResponse) {
+  res.headers.set("Clear-Site-Data", '"cache"');
+  return res;
+}
+
 export async function GET() {
   return NextResponse.json({ user: await getCurrentUser() });
 }
@@ -87,7 +92,7 @@ export async function POST(req: NextRequest) {
     audit({ id: user?.id, username: user?.username }, "logout", null, req);
     const res = NextResponse.json({ ok: true });
     res.cookies.set(clearCookie());
-    return res;
+    return withClearedCache(res);
   }
 
   if (body.action === "logout-all") {
@@ -97,7 +102,7 @@ export async function POST(req: NextRequest) {
     audit(user, "logout.all", null, req);
     const res = NextResponse.json({ ok: true });
     res.cookies.set(clearCookie());
-    return res;
+    return withClearedCache(res);
   }
 
   if (body.action === "password") {
@@ -130,15 +135,32 @@ export async function POST(req: NextRequest) {
 
     const res = NextResponse.json({ ok: true });
     res.cookies.set(sessionCookie(token));
-    return res;
+    return withClearedCache(res);
   }
 
   if (body.action === "2fa-setup") {
     if (!(await apiUser())) return fail("Not signed in", 401);
     const user = (await getCurrentUser())!;
+    const row = db()
+      .prepare("SELECT * FROM users WHERE id = ?")
+      .get(user.id) as UserRow | undefined;
+    if (!row) return fail("Not found", 404);
+    if (!body.current || !(await compare(body.current, row.password_hash))) {
+      return fail("Password is incorrect", 401);
+    }
+    if (row.totp_enabled) {
+      if (
+        !body.code ||
+        !row.totp_secret ||
+        !verifyTotp(row.totp_secret, body.code)
+      ) {
+        return fail("Current authenticator code required", 400);
+      }
+    }
     const secret = generateTotpSecret();
+    // Keep the existing factor active until the new code is verified.
     db()
-      .prepare("UPDATE users SET totp_secret = ?, totp_enabled = 0 WHERE id = ?")
+      .prepare("UPDATE users SET totp_pending = ? WHERE id = ?")
       .run(secret, user.id);
     const otpauth = otpauthUrl(secret, user.username);
     const qr = await QRCode.toDataURL(otpauth, { margin: 1, width: 220 });
@@ -149,15 +171,23 @@ export async function POST(req: NextRequest) {
     if (!(await apiUser())) return fail("Not signed in", 401);
     const user = (await getCurrentUser())!;
     const row = db()
-      .prepare("SELECT totp_secret FROM users WHERE id = ?")
-      .get(user.id) as { totp_secret: string | null } | undefined;
-    if (!row?.totp_secret) return fail("Start setup first", 400);
-    if (!body.code || !verifyTotp(row.totp_secret, body.code)) {
+      .prepare("SELECT totp_pending FROM users WHERE id = ?")
+      .get(user.id) as { totp_pending: string | null } | undefined;
+    if (!row?.totp_pending) return fail("Start setup first", 400);
+    if (!body.code || !verifyTotp(row.totp_pending, body.code)) {
       return fail("Invalid authenticator code", 400);
     }
-    db().prepare("UPDATE users SET totp_enabled = 1 WHERE id = ?").run(user.id);
+    db()
+      .prepare(
+        "UPDATE users SET totp_secret = ?, totp_enabled = 1, totp_pending = NULL WHERE id = ?",
+      )
+      .run(row.totp_pending, user.id);
+    revokeAllSessions(user.id);
+    const token = createSession(user.id);
     audit(user, "2fa.enable", null, req);
-    return NextResponse.json({ ok: true });
+    const res = NextResponse.json({ ok: true });
+    res.cookies.set(sessionCookie(token));
+    return withClearedCache(res);
   }
 
   if (body.action === "2fa-disable") {
@@ -174,10 +204,12 @@ export async function POST(req: NextRequest) {
       return fail("Invalid authenticator code", 400);
     }
     db()
-      .prepare("UPDATE users SET totp_secret = NULL, totp_enabled = 0 WHERE id = ?")
+      .prepare(
+        "UPDATE users SET totp_secret = NULL, totp_enabled = 0, totp_pending = NULL WHERE id = ?",
+      )
       .run(user.id);
     audit(user, "2fa.disable", null, req);
-    return NextResponse.json({ ok: true });
+    return withClearedCache(NextResponse.json({ ok: true }));
   }
 
   return fail("Unknown action");

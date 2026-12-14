@@ -17,6 +17,7 @@ CREATE TABLE IF NOT EXISTS users (
   must_change_password INTEGER NOT NULL DEFAULT 0,
   totp_secret TEXT,
   totp_enabled INTEGER NOT NULL DEFAULT 0,
+  totp_pending TEXT,
   display_name TEXT,
   bio TEXT,
   avatar_ver INTEGER NOT NULL DEFAULT 0,
@@ -168,6 +169,7 @@ function open(): DatabaseSync {
   ensureColumn(database, "users", "must_change_password", "INTEGER NOT NULL DEFAULT 0");
   ensureColumn(database, "users", "totp_secret", "TEXT");
   ensureColumn(database, "users", "totp_enabled", "INTEGER NOT NULL DEFAULT 0");
+  ensureColumn(database, "users", "totp_pending", "TEXT");
   ensureColumn(database, "users", "display_name", "TEXT");
   ensureColumn(database, "users", "bio", "TEXT");
   ensureColumn(database, "users", "avatar_ver", "INTEGER NOT NULL DEFAULT 0");
@@ -234,6 +236,7 @@ export type UserRow = {
   must_change_password: number;
   totp_secret: string | null;
   totp_enabled: number;
+  totp_pending: string | null;
   display_name: string | null;
   bio: string | null;
   avatar_ver: number;
