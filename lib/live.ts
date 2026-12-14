@@ -1,5 +1,4 @@
 import fs from "node:fs";
-import path from "node:path";
 
 /** The paired .mov next to an iPhone HEIC Live Photo, if present. */
 export function liveVideoFor(abs: string) {
@@ -17,9 +16,4 @@ export function liveVideoFor(abs: string) {
 
 export function hasLiveVideo(abs: string) {
   return Boolean(liveVideoFor(abs));
-}
-
-export function companionName(abs: string) {
-  const video = liveVideoFor(abs);
-  return video ? path.basename(video) : null;
 }

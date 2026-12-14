@@ -3,7 +3,7 @@ import path from "node:path";
 import { NextResponse, type NextRequest } from "next/server";
 import { apiUser } from "@/lib/api";
 import { kindOf } from "@/lib/kinds";
-import { assertName, relPath, resolveUserPath, uniqueDestination, virtualJoin } from "@/lib/paths";
+import { assertName, relPath, resolveUserPath, uniqueDestination } from "@/lib/paths";
 import { ensureThumb } from "@/lib/thumbs";
 import { getMediaMeta } from "@/lib/mediaMeta";
 import { recordHash } from "@/lib/hashes";
@@ -59,7 +59,6 @@ export async function POST(req: NextRequest) {
       const dest = uniqueDestination(dir, name);
       await fs.promises.writeFile(dest, Buffer.from(await file.arrayBuffer()));
       const stat = fs.statSync(dest);
-      const virtual = virtualJoin("private/Shared", path.basename(dest));
       const kind = kindOf(path.basename(dest));
       if (kind === "image" || kind === "video" || kind === "pdf") {
         void ensureThumb(dest, stat, dest, stat, kind, 480).catch(() => {});

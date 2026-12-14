@@ -16,13 +16,13 @@ export type DuplicateGroup = {
 
 type HashRow = { path: string; size: number; mtime: number; hash: string };
 
-function cached(rel: string, stat: fs.Stats) {
+function cached(rel: string) {
   return db()
     .prepare("SELECT path, size, mtime, hash FROM file_hashes WHERE path = ?")
     .get(rel) as HashRow | undefined;
 }
 
-export async function hashFile(abs: string) {
+async function hashFile(abs: string) {
   return new Promise<string>((resolve, reject) => {
     const hash = crypto.createHash("sha256");
     const stream = fs.createReadStream(abs, { highWaterMark: 1024 * 1024 });
@@ -149,7 +149,7 @@ export async function scanHashes() {
       } catch {
         continue;
       }
-      const hit = cached(rel, stat);
+      const hit = cached(rel);
       if (hit && hit.size === stat.size && hit.mtime === Math.floor(stat.mtimeMs)) continue;
       if (Date.now() - started >= SCAN_BUDGET_MS || scanned >= SCAN_MAX_FILES) {
         remaining += 1;

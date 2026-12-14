@@ -3,7 +3,6 @@ import { NextResponse, type NextRequest } from "next/server";
 import { apiUser, fail } from "@/lib/api";
 import { resolveMediaPath } from "@/lib/albums";
 import { kindOf } from "@/lib/kinds";
-import { resolveUserPath } from "@/lib/paths";
 import { readSubtitle, sidecarSubs } from "@/lib/subs";
 
 export const runtime = "nodejs";

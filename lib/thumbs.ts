@@ -7,7 +7,7 @@ import { kindOf, type Kind } from "./kinds";
 import { imageThumbLimit, videoThumbLimit } from "./limits";
 import { isHidden, relPath, THUMB_ROOT } from "./paths";
 
-export const THUMB_WIDTHS = [240, 480, 960] as const;
+const THUMB_WIDTHS = [240, 480, 960] as const;
 const THUMB_VERSION = "v4";
 
 function dims(width: number) {
@@ -78,7 +78,7 @@ function pdfThumb(input: string, output: string, width: number) {
 }
 
 /** Generate a JPEG thumbnail for an image, video or PDF at the requested width. */
-export async function createThumb(
+async function createThumb(
   kind: Kind,
   input: string,
   output: string,
@@ -120,7 +120,7 @@ export async function createThumb(
 }
 
 /** Cache path for a thumbnail; callers use the same formula for pre-warming. */
-export function thumbCachePath(
+function thumbCachePath(
   abs: string,
   stat: fs.Stats,
   targetAbs: string,
