@@ -453,6 +453,17 @@ services, checks `/api/health`, and automatically rolls the checkout and build
 back on failure. `./scripts/update.sh --check` shows pending commits without
 changing anything.
 
+If your clone predates the 2026-12-14 history cleanup and `git pull` reports
+divergent history, align a clean checkout with:
+
+```bash
+git fetch origin
+git reset --hard origin/main
+```
+
+`update.sh` does this automatically when the checkout has no local commits of its
+own.
+
 Manual update, if you need to inspect each step:
 
 ```bash

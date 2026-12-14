@@ -32,10 +32,16 @@ fi
 
 OLD="$(git rev-parse --short HEAD)"
 git fetch --quiet origin
-BEHIND="$(git rev-list --count HEAD..@{u} 2>/dev/null || echo 0)"
+UPSTREAM="origin/$(git symbolic-ref --short HEAD)"
+git rev-parse --verify "$UPSTREAM" >/dev/null 2>&1 || {
+  echo "No upstream branch $UPSTREAM. Set one with: git branch --set-upstream-to=origin/main" >&2
+  exit 1
+}
+BEHIND="$(git rev-list --count HEAD.."$UPSTREAM")"
+AHEAD="$(git rev-list --count "$UPSTREAM"..HEAD)"
 echo "Current: $OLD   updates available: $BEHIND"
 [ "$CHECK" = "1" ] && exit 0
-[ "$BEHIND" -gt 0 ] || { echo "Already up to date."; exit 0; }
+[ "$BEHIND" -gt 0 ] || [ "$AHEAD" -gt 0 ] || { echo "Already up to date."; exit 0; }
 if [ "$YES" != "1" ]; then
   read -r -p "Install $BEHIND update(s)? [y/N] " answer
   case "$answer" in y|Y|yes|YES) ;; *) echo "Cancelled."; exit 0 ;; esac
@@ -47,7 +53,18 @@ STAMP="$(date +%Y-%m-%d_%H%M%S)"
 sqlite3 data/app.db ".backup 'data/backups/pre-update-$STAMP.db'"
 echo "Database backup: data/backups/pre-update-$STAMP.db"
 
-git pull --ff-only
+git pull --ff-only 2>/dev/null || {
+  if git merge-base --is-ancestor HEAD "$UPSTREAM"; then
+    echo "Could not fast-forward. Commit or stash local work and retry." >&2
+    exit 1
+  fi
+  if [ "$AHEAD" -gt 0 ]; then
+    echo "Local commits exist and the remote history changed. Rebase or reset manually." >&2
+    exit 1
+  fi
+  echo "Remote history was rewritten (for example after a scrub); aligning the clean checkout."
+  git reset --hard "$UPSTREAM"
+}
 npm ci
 
 SERVICE=0
