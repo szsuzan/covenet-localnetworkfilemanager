@@ -14,6 +14,41 @@ Next.js 16 · SQLite · local filesystem · ffmpeg · sharp
 
 Source: <https://github.com/szsuzan/covenet-localnetworkfilemanager>
 
+## Quick start
+
+On a Linux machine with Node.js 20+ and Caddy:
+
+```bash
+git clone https://github.com/szsuzan/covenet-localnetworkfilemanager.git cove
+cd cove
+./scripts/setup.sh
+```
+
+The setup script checks dependencies, asks for the storage folder and admin
+password, writes `.env.local`, builds, installs the systemd user services and
+issues the local TLS certificate. Then open `https://HOST.local:3000` and trust
+`/cove-ca.crt` once per device.
+
+For a local dev instance instead:
+
+```bash
+./scripts/setup.sh --dev
+npm run dev        # http://127.0.0.1:3101
+```
+
+Update later with:
+
+```bash
+./scripts/update.sh
+```
+
+It backs up the database, builds before replacing the running app, restarts the
+services, checks health and rolls back automatically if the build or health check
+fails. Diagnose problems with `./scripts/doctor.sh`.
+
+Detailed manual steps, TLS, firewall, Tailscale and backups are in
+[Operations](docs/OPERATIONS.md).
+
 ## Preview
 
 <p align="center">

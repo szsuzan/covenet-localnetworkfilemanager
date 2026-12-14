@@ -7,7 +7,10 @@
     "build": "next build",
     "start": "next start -H 127.0.0.1 -p 3100",
     "typecheck": "tsc --noEmit",
-    "test": "node --experimental-strip-types --test tests/*.test.ts"
+    "test": "node --experimental-strip-types --test tests/*.test.ts",
+    "setup": "bash scripts/setup.sh",
+    "update": "bash scripts/update.sh",
+    "doctor": "bash scripts/doctor.sh"
   },
   "dependencies": {
     "bcryptjs": "^3.0.2",

@@ -63,6 +63,20 @@ upload/login caps itself.
 
 ## Install
 
+The beginner path is the setup script:
+
+```bash
+git clone https://github.com/szsuzan/covenet-localnetworkfilemanager.git cove
+cd cove
+./scripts/setup.sh
+```
+
+It is safe to re-run and keeps an existing `.env.local`. Use `--dev` for a local
+HTTP instance, `--check` to test prerequisites, or `--yes` with
+`ADMIN_PASSWORD`/`STORAGE_ROOT` in the environment for automation.
+
+### Manual install
+
 ```bash
 git clone https://github.com/szsuzan/covenet-localnetworkfilemanager.git cove
 cd cove
@@ -93,9 +107,14 @@ Build and install the user units:
 
 ```bash
 npm run build
-mkdir -p ~/.config/systemd/user
-cp deploy/systemd-user/*.service deploy/systemd-user/*.timer ~/.config/systemd/user/
-systemctl --user daemon-reload
+./scripts/install-services.sh --start
+```
+
+`install-services.sh` writes the units for the actual checkout path and Node/Caddy
+binaries, so the project can live anywhere. Enable lingering once so the services
+start at boot:
+
+```bash
 loginctl enable-linger "$USER"
 ```
 
@@ -422,8 +441,22 @@ Cloudflare cache rules must not cache `/api/`, `/s/` or authenticated pages.
 
 ## Updates
 
+The safe path is:
+
 ```bash
-git pull
+./scripts/update.sh
+```
+
+It refuses to run with local changes, backs up `data/app.db`, pulls with
+`--ff-only`, runs `npm ci`, builds before replacing the running app, restarts the
+services, checks `/api/health`, and automatically rolls the checkout and build
+back on failure. `./scripts/update.sh --check` shows pending commits without
+changing anything.
+
+Manual update, if you need to inspect each step:
+
+```bash
+git pull --ff-only
 npm ci
 ./scripts/deploy.sh
 npm audit
@@ -436,6 +469,10 @@ preview.
 Rollback: `git revert <bad-commit>` (or `git checkout <previous-commit> -- .`),
 `npm ci`, then `./scripts/deploy.sh`. Keep the previous database backup; schema
 changes are additive but downgrading the app may ignore newer columns.
+
+If setup or an update goes wrong, run `./scripts/doctor.sh` first; it checks
+binaries, `.env.local`, storage permissions, the build, ports, services, backup
+freshness and disk space without modifying anything.
 
 ## Troubleshooting
 
