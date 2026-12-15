@@ -379,24 +379,17 @@ pendrive instead, run the destructive helper once (it erases the whole device):
 sudo ./scripts/setup-backup-drive.sh /dev/sdX
 ```
 
-It creates an ext4 filesystem labeled `COVE_BACKUP`, mounts it at
-`/mnt/cove-backup`, adds a `nofail` fstab entry, points the backup unit there and
-sets `BACKUP_REQUIRE_MOUNT=1` so a missing drive aborts instead of writing to the
-root disk. To auto-mount it on access (instead of manually after each replug):
-
-```bash
-sudo ./scripts/make-backup-automount.sh
-```
-
-This switches the fstab entry to `x-systemd.automount`, keeps ownership with the
-login user, and starts the automount unit. The drive is **not encrypted**; use
-LUKS if it leaves your control.
-Unplugging it makes the timer skip; the health timer then reports a stale backup.
+It creates an ext4 filesystem labeled `COVE_BACKUP`, then uses udisks to mount it
+at `/run/media/$USER/COVE_BACKUP` and points the backup/health units there. A
+small user timer retries the udisks mount after login or replug, because udisks
+deliberately does not auto-mount ext4. The drive is **not encrypted**; use LUKS
+if it leaves your control. When it is unplugged the backup is skipped, and the
+health check does not raise a missing-timestamp alert.
 
 Verify a backup without copying the whole library:
 
 ```bash
-BACKUP_DEST=$HOME/Backups/Cove ./scripts/restore-drill.sh
+BACKUP_DEST=/run/media/$USER/COVE_BACKUP/Cove ./scripts/restore-drill.sh
 ```
 
 It checks the latest symlink, restores the database to a temp file, runs

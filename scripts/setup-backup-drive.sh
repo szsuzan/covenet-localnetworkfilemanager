@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
 # DESTRUCTIVE: erase a USB pendrive and prepare it as the Cove backup disk.
 # Run as root:  sudo ./scripts/setup-backup-drive.sh [--yes] [/dev/sdX]
-# It wipes the whole device, creates an ext4 partition labeled COVE_BACKUP,
-# mounts it at /mnt/cove-backup (fstab nofail), and points the user backup unit
-# there. Private files on it are NOT encrypted.
+# It wipes the whole device, creates an ext4 partition labeled COVE_BACKUP, then
+# configures udisks to mount it under /run/media for the login user.
+# Private files on it are NOT encrypted.
 set -euo pipefail
 
 APP_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -55,37 +55,13 @@ PART="$(lsblk -nrpo NAME "$DEV" | tail -n 1)"
 [ -b "$PART" ] || { echo "Partition was not created" >&2; exit 1; }
 mkfs.ext4 -q -F -L COVE_BACKUP -m 0 "$PART"
 UUID="$(blkid -s UUID -o value "$PART")"
-mkdir -p "$MOUNT"
-if mountpoint -q "$MOUNT"; then umount "$MOUNT"; fi
-mount UUID="$UUID" "$MOUNT"
-chown "$TARGET_USER:$TARGET_GROUP" "$MOUNT"
-chmod 700 "$MOUNT"
+mkdir -p "$MOUNT"  # use-udisks-backup removes any legacy /mnt mount
+"$APP_DIR/scripts/use-udisks-backup.sh"
+MNT="$(findmnt -rn -S "UUID=$UUID" -o TARGET | head -1)"
+[ -n "$MNT" ] || { echo "Drive was formatted but could not be mounted by udisks." >&2; exit 1; }
 
-FSTAB="/etc/fstab"
-TMP="$(mktemp)"
-grep -v "/mnt/cove-backup" "$FSTAB" | grep -v "$UUID" > "$TMP" || true
-echo "UUID=$UUID  $MOUNT  ext4  defaults,nofail,noatime,x-systemd.device-timeout=10  0  2" >> "$TMP"
-install -m 644 "$TMP" "$FSTAB"
-rm -f "$TMP"
-systemctl daemon-reload
-
-UNIT_DIR="/home/$TARGET_USER/.config/systemd/user"
-UNIT="$UNIT_DIR/fileshare-backup.service"
-if [ -f "$UNIT" ]; then
-  sed -i "s|^Environment=BACKUP_DEST=.*|Environment=BACKUP_DEST=$MOUNT/Cove|" "$UNIT"
-  sed -i '/^ConditionPathIsMountPoint=/d' "$UNIT"
-  grep -q '^Environment=BACKUP_REQUIRE_MOUNT=' "$UNIT" || sed -i "/^\[Service\]/a Environment=BACKUP_REQUIRE_MOUNT=1\nEnvironment=BACKUP_MOUNT=$MOUNT" "$UNIT"
-  chown -R "$TARGET_USER:$TARGET_GROUP" "$UNIT" 2>/dev/null || true
-fi
-HEALTH="$UNIT_DIR/fileshare-health.service"
-if [ -f "$HEALTH" ]; then
-  grep -q '^Environment=COVE_BACKUP_STAMP=' "$HEALTH" || sed -i "/^\[Service\]/a Environment=COVE_BACKUP_STAMP=$MOUNT/Cove/last-backup.txt" "$HEALTH"
-  chown -R "$TARGET_USER:$TARGET_GROUP" "$HEALTH" 2>/dev/null || true
-fi
-UID_NUM="$(id -u "$TARGET_USER")"
-runuser -u "$TARGET_USER" -- env XDG_RUNTIME_DIR="/run/user/$UID_NUM" systemctl --user daemon-reload 2>/dev/null || true
-
-echo "Formatted $PART (UUID $UUID), mounted at $MOUNT."
+echo "Formatted $PART (UUID $UUID), mounted at $MNT."
+echo "Backup destination: $MNT/Cove"
 echo "Next: as $TARGET_USER copy old backups and run a fresh one:"
-echo "  rsync -aH /home/$TARGET_USER/Backups/Cove/ $MOUNT/Cove/"
-echo "  BACKUP_DEST=$MOUNT/Cove BACKUP_REQUIRE_MOUNT=1 BACKUP_MOUNT=$MOUNT $APP_DIR/scripts/backup.sh"
+echo "  rsync -aH /home/$TARGET_USER/Backups/Cove/ $MNT/Cove/"
+echo "  BACKUP_DEST=$MNT/Cove BACKUP_REQUIRE_MOUNT=1 BACKUP_MOUNT=$MNT $APP_DIR/scripts/backup.sh"

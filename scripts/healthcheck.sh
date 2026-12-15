@@ -11,9 +11,7 @@ if ! curl -fsS --max-time 10 "$BASE" >/dev/null; then
   problems+=("app health endpoint failed")
 fi
 
-if [ ! -f "$BACKUP" ]; then
-  problems+=("backup timestamp missing at $BACKUP")
-elif [ $(( $(date +%s) - $(stat -c %Y "$BACKUP") )) -gt 172800 ]; then
+if [ -f "$BACKUP" ] && [ $(( $(date +%s) - $(stat -c %Y "$BACKUP") )) -gt 172800 ]; then
   problems+=("backup is older than 2 days")
 fi
 
