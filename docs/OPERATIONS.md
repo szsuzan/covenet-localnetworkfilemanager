@@ -359,8 +359,8 @@ The destination is configured in
 Environment=BACKUP_DEST=/srv/cove/backups
 ```
 
-The installed host currently uses `BACKUP_DEST=/mnt/cove-backup/Cove`. Keep
-snapshot directories `700`; the backup contains private files.
+The installed host currently uses `BACKUP_DEST=/run/media/$USER/COVE_BACKUP/Cove`.
+Keep snapshot directories `700`; the backup contains private files.
 
 Each snapshot also includes `.env.local`, `deploy/Caddyfile`, `~/.cloudflared` and
 the Caddy data directory under `config/<stamp>/` (mode 700/600). Set

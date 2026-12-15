@@ -60,6 +60,9 @@ fi
 
 line "Backups and disk"
 BACKUP="${BACKUP_DEST:-}"
+if [ -z "$BACKUP" ] && [ -f "/run/media/$USER/COVE_BACKUP/Cove/last-backup.txt" ]; then
+  BACKUP="/run/media/$USER/COVE_BACKUP/Cove"
+fi
 if [ -z "$BACKUP" ] && [ -f /mnt/cove-backup/Cove/last-backup.txt ]; then
   BACKUP=/mnt/cove-backup/Cove
 fi
