@@ -59,7 +59,11 @@ else
 fi
 
 line "Backups and disk"
-BACKUP="${BACKUP_DEST:-$HOME/Backups/Cove}"
+BACKUP="${BACKUP_DEST:-}"
+if [ -z "$BACKUP" ] && [ -f /mnt/cove-backup/Cove/last-backup.txt ]; then
+  BACKUP=/mnt/cove-backup/Cove
+fi
+BACKUP="${BACKUP:-$HOME/Backups/Cove}"
 if [ -f "$BACKUP/last-backup.txt" ]; then
   age=$(( ($(date +%s) - $(stat -c %Y "$BACKUP/last-backup.txt")) / 3600 ))
   [ "$age" -le 48 ] && ok "Last backup ${age}h ago" || warn "Last backup ${age}h ago"

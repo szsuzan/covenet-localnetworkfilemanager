@@ -9,6 +9,10 @@ if [ -z "$DEST" ]; then
   echo "BACKUP_DEST is not set (example: /mnt/backup/CoveNet)" >&2
   exit 1
 fi
+if [ "${BACKUP_REQUIRE_MOUNT:-0}" = "1" ]; then
+  MOUNT="${BACKUP_MOUNT:-$DEST}"
+  mountpoint -q "$MOUNT" || { echo "Backup disk is not mounted at $MOUNT; aborting" >&2; exit 1; }
+fi
 
 set -a
 # shellcheck disable=SC1091

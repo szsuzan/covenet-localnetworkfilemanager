@@ -359,20 +359,31 @@ The destination is configured in
 Environment=BACKUP_DEST=/srv/cove/backups
 ```
 
-The installed host currently uses `BACKUP_DEST=$HOME/Backups/Cove`. Keep
+The installed host currently uses `BACKUP_DEST=/mnt/cove-backup/Cove`. Keep
 snapshot directories `700`; the backup contains private files.
+
+Each snapshot also includes `.env.local`, `deploy/Caddyfile`, `~/.cloudflared` and
+the Caddy data directory under `config/<stamp>/` (mode 700/600). Set
+`RESTIC_REPOSITORY` + `RESTIC_PASSWORD_FILE` (run `restic init` once) to push an
+encrypted off-site copy.
 
 Retention sorts snapshots by the timestamp in the directory name, because
 `rsync -a` preserves the source root's mtime. The script also verifies the new
 snapshot and that `files/latest` resolves before reporting success.
 
-The current destination is the **same LUKS-encrypted volume** as `/home`; it
-protects against accidental deletion but not disk loss. Each snapshot now also
-includes `.env.local`, `deploy/Caddyfile`, `~/.cloudflared` and the Caddy data
-directory under `config/<stamp>/` (mode 700/600). Point the destination at an
-external/NAS mount and optionally set `RESTIC_REPOSITORY` +
-`RESTIC_PASSWORD_FILE` (run `restic init` once) to push an encrypted copy.
-Backups contain private files.
+The current destination is the **same LUKS-encrypted volume** as `/home` by
+default; it protects against accidental deletion but not disk loss. To use a USB
+pendrive instead, run the destructive helper once (it erases the whole device):
+
+```bash
+sudo ./scripts/setup-backup-drive.sh /dev/sdX
+```
+
+It creates an ext4 filesystem labeled `COVE_BACKUP`, mounts it at
+`/mnt/cove-backup`, adds a `nofail` fstab entry, points the backup unit there and
+sets `BACKUP_REQUIRE_MOUNT=1` so a missing drive aborts instead of writing to the
+root disk. The drive is **not encrypted**; use LUKS if it leaves your control.
+Unplugging it makes the timer skip; the health timer then reports a stale backup.
 
 Verify a backup without copying the whole library:
 
