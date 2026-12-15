@@ -11,6 +11,12 @@ if [ -z "$DEST" ]; then
 fi
 if [ "${BACKUP_REQUIRE_MOUNT:-0}" = "1" ]; then
   MOUNT="${BACKUP_MOUNT:-$DEST}"
+  # Touch the path so a systemd automount unit can mount the drive on demand.
+  ls "$MOUNT" >/dev/null 2>&1 || true
+  for _ in $(seq 1 20); do
+    mountpoint -q "$MOUNT" && break
+    sleep 0.25
+  done
   mountpoint -q "$MOUNT" || { echo "Backup disk is not mounted at $MOUNT; aborting" >&2; exit 1; }
 fi
 

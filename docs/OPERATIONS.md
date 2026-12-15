@@ -382,7 +382,15 @@ sudo ./scripts/setup-backup-drive.sh /dev/sdX
 It creates an ext4 filesystem labeled `COVE_BACKUP`, mounts it at
 `/mnt/cove-backup`, adds a `nofail` fstab entry, points the backup unit there and
 sets `BACKUP_REQUIRE_MOUNT=1` so a missing drive aborts instead of writing to the
-root disk. The drive is **not encrypted**; use LUKS if it leaves your control.
+root disk. To auto-mount it on access (instead of manually after each replug):
+
+```bash
+sudo ./scripts/make-backup-automount.sh
+```
+
+This switches the fstab entry to `x-systemd.automount`, keeps ownership with the
+login user, and starts the automount unit. The drive is **not encrypted**; use
+LUKS if it leaves your control.
 Unplugging it makes the timer skip; the health timer then reports a stale backup.
 
 Verify a backup without copying the whole library:

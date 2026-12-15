@@ -74,7 +74,6 @@ UNIT="$UNIT_DIR/fileshare-backup.service"
 if [ -f "$UNIT" ]; then
   sed -i "s|^Environment=BACKUP_DEST=.*|Environment=BACKUP_DEST=$MOUNT/Cove|" "$UNIT"
   sed -i '/^ConditionPathIsMountPoint=/d' "$UNIT"
-  grep -q '^ConditionPathIsMountPoint=' "$UNIT" || sed -i "/^\[Unit\]/a ConditionPathIsMountPoint=$MOUNT" "$UNIT"
   grep -q '^Environment=BACKUP_REQUIRE_MOUNT=' "$UNIT" || sed -i "/^\[Service\]/a Environment=BACKUP_REQUIRE_MOUNT=1\nEnvironment=BACKUP_MOUNT=$MOUNT" "$UNIT"
   chown -R "$TARGET_USER:$TARGET_GROUP" "$UNIT" 2>/dev/null || true
 fi
