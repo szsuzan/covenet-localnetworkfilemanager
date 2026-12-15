@@ -189,7 +189,8 @@ systemctl --user list-timers fileshare-health.timer --no-pager
 `fileshare-health.timer` runs `scripts/healthcheck.sh` every 30 minutes and
 checks the app endpoint, backup freshness (two days) and free disk space (10 GB).
 A failure is logged to the journal and, if set, posted to `COVE_ALERT_URL` and
-shown with `notify-send`.
+shown with `notify-send`. To keep logging without desktop/webhook alerts, add a
+user-unit drop-in with `Environment=COVE_NO_ALERTS=1`.
 
 Expected: HTTP `308` to `https://…:3000/login`; LAN and public HTTPS `200`;
 all three services `active`; the backup timestamp is younger than two days.

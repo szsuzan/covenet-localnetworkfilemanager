@@ -27,6 +27,12 @@ fi
 message="CoveNet health check: $(IFS='; '; echo "${problems[*]}")"
 logger -t cove-health "$message" 2>/dev/null || true
 
+# Local opt-out for desktop/webhook alerts while still logging the result.
+if [ "${COVE_NO_ALERTS:-0}" = "1" ]; then
+  echo "$message" >&2
+  exit 0
+fi
+
 if [ -n "${COVE_ALERT_URL:-}" ]; then
   curl -fsS --max-time 10 -d "$message" "$COVE_ALERT_URL" >/dev/null || true
 fi
