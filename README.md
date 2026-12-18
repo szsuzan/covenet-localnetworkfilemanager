@@ -419,3 +419,7 @@ deploy/Caddyfile      TLS reverse proxy
 deploy/issue-cert.sh  refresh the CA-signed certificate (after IP changes)
 scripts/backup.sh     hardlink snapshot backup
 ```
+
+## License
+
+MIT — see [LICENSE](LICENSE).
