@@ -231,6 +231,9 @@ export async function POST(req: NextRequest) {
       if (virtual === "public" || virtual === "private") {
         return fail("Cannot rename a space");
       }
+      if (!canDeletePath(user, virtual)) {
+        return fail("Only the owner or an admin can rename this", 403);
+      }
       const name = assertName(body.name || "");
       const dest = path.join(path.dirname(src), name);
       if (fs.existsSync(dest)) {
@@ -256,6 +259,9 @@ export async function POST(req: NextRequest) {
       if (readOnly(virtual)) return fail("Shared folders are read-only", 403);
       if (virtual === "public" || virtual === "private") {
         return fail("Cannot move a space");
+      }
+      if (!canDeletePath(user, virtual)) {
+        return fail("Only the owner or an admin can move this", 403);
       }
       const { abs: destDir, virtual: destVirtual } = resolveUserPath(
         user,
