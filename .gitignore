@@ -7,3 +7,7 @@ next-env.d.ts
 *.tsbuildinfo
 tsconfig.tsbuildinfo
 public/cove-ca.crt
+deploy/crowdsec/config/
+deploy/crowdsec/data/
+deploy/crowdsec/logs/
+deploy/crowdsec/sync/cloudflare-sync.env

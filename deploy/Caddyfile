@@ -3,10 +3,37 @@
 	auto_https disable_redirects
 	skip_install_trust
 	servers {
+		trusted_proxies static 127.0.0.1/32 ::1/128
+		client_ip_headers Cf-Connecting-Ip
 		listener_wrappers {
 			http_redirect
 			tls
 		}
+	}
+}
+
+# Loopback-only listener used by the Cloudflare tunnel for Cove. The tunnel
+# connects from 127.0.0.1 and forwards Cf-Connecting-Ip; trusted_proxies above
+# lets Caddy log the real visitor IP for CrowdSec.
+https://:3102 {
+	bind 127.0.0.1
+	tls data/caddy/cove.crt data/caddy/cove.key
+	log {
+		output file /home/sz/Development/InternalWebSharing/deploy/crowdsec/logs/cove-access.log {
+			roll_size 10MiB
+			roll_keep 5
+		}
+		format json
+	}
+	request_body {
+		max_size 40MB
+	}
+	encode zstd gzip
+	header {
+		-Server
+	}
+	reverse_proxy 127.0.0.1:3100 {
+		flush_interval -1
 	}
 }
 

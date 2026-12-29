@@ -1,0 +1,4 @@
+filenames:
+  - /var/log/cove/cove-access.log
+labels:
+  type: caddy

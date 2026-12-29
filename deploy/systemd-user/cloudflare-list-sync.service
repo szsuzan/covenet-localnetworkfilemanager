@@ -1,0 +1,15 @@
+[Unit]
+Description=Sync CrowdSec bans to Cloudflare edge IP list
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+EnvironmentFile=%h/Development/InternalWebSharing/deploy/crowdsec/sync/cloudflare-sync.env
+ExecStart=/usr/bin/python3 %h/Development/InternalWebSharing/deploy/crowdsec/sync/cloudflare-list-sync.py
+PrivateTmp=yes
+Restart=always
+RestartSec=10
+
+[Install]
+WantedBy=default.target

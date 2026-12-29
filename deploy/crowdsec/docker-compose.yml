@@ -1,0 +1,19 @@
+services:
+  crowdsec:
+    image: crowdsecurity/crowdsec:latest
+    container_name: crowdsec
+    restart: unless-stopped
+    dns:
+      - 1.1.1.1
+      - 1.0.0.1
+    environment:
+      - GID=1000
+      - UID=1000
+      - COLLECTIONS=crowdsecurity/linux crowdsecurity/base-http-scenarios crowdsecurity/sshd
+    ports:
+      - "127.0.0.1:8080:8080"
+    volumes:
+      - ./config:/etc/crowdsec
+      - ./data:/var/lib/crowdsec/data
+      - ./logs:/var/log/cove:ro
+      - ./acquis.d:/etc/crowdsec/acquis.d:ro
