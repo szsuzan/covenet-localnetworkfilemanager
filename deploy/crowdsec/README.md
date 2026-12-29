@@ -34,8 +34,11 @@ SSH detection: `ssh-journal-shipper.service` forwards `journalctl _COMM=sshd`
 lines to `logs/ssh.log`, read by CrowdSec via `acquis.d/ssh.yaml`. Custom Cove
 scenarios live in `scenarios/cove-*.yaml` and are bind-mounted into CrowdSec.
 `security-healthcheck.timer` runs every 5 minutes and emails if services are
-down or the snapshot is older than 10 minutes. Apply
-`supabase/migrations/20261229000000_security_snapshots.sql` in the portfolio
+down or the snapshot is older than 10 minutes. Archived events are deduplicated
+into `security_event_archive` and pruned after `ARCHIVE_RETENTION_DAYS` (default
+30). Apply
+`supabase/migrations/20261229000000_security_snapshots.sql` and
+`supabase/migrations/20261229010000_security_event_archive.sql` in the portfolio
 project once.
 
 ## Setup

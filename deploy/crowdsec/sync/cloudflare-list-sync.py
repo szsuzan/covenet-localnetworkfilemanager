@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Sync CrowdSec bans to Cloudflare edge IP list and push security snapshot for the CMS."""
+import hashlib
 import ipaddress
 import json
 import os
@@ -31,6 +32,9 @@ MAX_EDGE_ITEMS = max(1, int(os.environ.get("MAX_EDGE_ITEMS", "9500")))
 NOTIFY_STATE_KEY = "state:notified-alerts"
 LAST_HISTORY_PRUNE = 0.0
 EDGE_CACHE = None
+ARCHIVED_KEYS = set()
+LAST_ARCHIVE_PRUNE = 0.0
+ARCHIVE_RETENTION_DAYS = max(1, int(os.environ.get("ARCHIVE_RETENTION_DAYS", "30")))
 COVE_ACCESS_LOG = Path(
     os.environ.get(
         "COVE_ACCESS_LOG",
@@ -805,6 +809,128 @@ def notify_new_alerts(snapshot):
     )
 
 
+def archive_key(*parts):
+    return hashlib.sha1("|".join(str(part or "") for part in parts).encode()).hexdigest()
+
+
+def to_int(value):
+    try:
+        return int(value)
+    except (TypeError, ValueError):
+        return None
+
+
+def archive_events(snapshot):
+    global LAST_ARCHIVE_PRUNE
+    if not SUPABASE_URL or not SUPABASE_SERVICE_ROLE_KEY:
+        return
+    if len(ARCHIVED_KEYS) > 100_000:
+        ARCHIVED_KEYS.clear()
+    now_iso = datetime.now(timezone.utc).isoformat()
+    rows = []
+
+    def add(source, occurred_at, key, ip=None, action=None, status=None, method=None, host=None, path=None, rule=None, user_agent=None, raw=None):
+        if key in ARCHIVED_KEYS:
+            return
+        ARCHIVED_KEYS.add(key)
+        rows.append(
+            {
+                "source": source,
+                "occurred_at": occurred_at or now_iso,
+                "dedupe_key": key,
+                "ip": ip,
+                "action": action,
+                "status": status,
+                "method": method,
+                "host": host,
+                "path": path,
+                "rule": rule,
+                "user_agent": user_agent,
+                "raw": raw,
+            }
+        )
+
+    for event in (snapshot.get("cloudflare") or {}).get("events") or []:
+        key = archive_key(
+            "cloudflare",
+            event.get("datetime"),
+            event.get("action"),
+            event.get("ip"),
+            event.get("method"),
+            event.get("path"),
+            event.get("rule"),
+        )
+        add(
+            "cloudflare",
+            event.get("datetime"),
+            key,
+            ip=event.get("ip"),
+            action=event.get("action"),
+            status=to_int(event.get("status")),
+            method=event.get("method"),
+            host=event.get("host"),
+            path=event.get("path"),
+            rule=event.get("rule") or event.get("source"),
+            user_agent=event.get("user_agent"),
+            raw=event,
+        )
+    for alert in (snapshot.get("crowdsec") or {}).get("alerts") or []:
+        key = archive_key("crowdsec", alert.get("id"), alert.get("created_at"), alert.get("scenario"), alert.get("ip"))
+        add(
+            "crowdsec",
+            alert.get("created_at"),
+            key,
+            ip=alert.get("ip"),
+            action="alert",
+            rule=alert.get("scenario"),
+            raw=alert,
+        )
+    for entry in (snapshot.get("cove_logs") or {}).get("entries") or []:
+        key = archive_key(
+            "cove",
+            entry.get("ts"),
+            entry.get("client_ip"),
+            entry.get("method"),
+            entry.get("host"),
+            entry.get("path"),
+            entry.get("status"),
+        )
+        add(
+            "cove",
+            entry.get("ts"),
+            key,
+            ip=entry.get("client_ip"),
+            action=str(entry.get("status") or ""),
+            status=to_int(entry.get("status")),
+            method=entry.get("method"),
+            host=entry.get("host"),
+            path=entry.get("path"),
+            user_agent=entry.get("user_agent"),
+            raw=entry,
+        )
+    if rows:
+        for start in range(0, len(rows), 500):
+            api(
+                f"{SUPABASE_URL}/rest/v1/security_event_archive?on_conflict=dedupe_key",
+                supabase_headers("resolution=ignore-duplicates,return=minimal"),
+                method="POST",
+                body=rows[start : start + 500],
+            )
+    now_mono = time.monotonic()
+    if now_mono - LAST_ARCHIVE_PRUNE > 3600:
+        LAST_ARCHIVE_PRUNE = now_mono
+        cutoff = (datetime.now(timezone.utc) - timedelta(days=ARCHIVE_RETENTION_DAYS)).isoformat()
+        query = urllib.parse.urlencode({"occurred_at": f"lt.{cutoff}"})
+        try:
+            api(
+                f"{SUPABASE_URL}/rest/v1/security_event_archive?{query}",
+                supabase_headers("return=minimal"),
+                method="DELETE",
+            )
+        except Exception as exc:
+            print(f"archive prune error: {exc}", flush=True)
+
+
 def push_snapshot():
     if not SUPABASE_URL or not SUPABASE_SERVICE_ROLE_KEY:
         return
@@ -819,6 +945,10 @@ def push_snapshot():
         push_history(snapshot)
     except Exception as exc:
         print(f"history error: {exc}", flush=True)
+    try:
+        archive_events(snapshot)
+    except Exception as exc:
+        print(f"archive error: {exc}", flush=True)
     try:
         notify_new_alerts(snapshot)
     except Exception as exc:
