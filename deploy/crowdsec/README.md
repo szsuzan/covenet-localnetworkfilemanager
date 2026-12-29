@@ -11,11 +11,19 @@ decisions for probes and other HTTP attacks.
 custom rule, `(ip.src in $edge_bans)`, applies `managed_challenge` at the edge
 for the whole zone.
 
+Every `SNAPSHOT_INTERVAL` seconds (default 60) it also pushes a JSON snapshot
+(CrowdSec alerts/decisions, Cove access-log tail and 24h Cloudflare traffic +
+security-event analytics) to Supabase table `security_snapshots`. The portfolio
+CMS reads it admin-only at `/admin/security-logs` via
+`/api/admin/security-logs`. Apply
+`supabase/migrations/20261229000000_security_snapshots.sql` in the portfolio
+project once.
+
 ## Setup
 
 - Secret config lives in `sync/cloudflare-sync.env` (mode 600, gitignored):
-  LAPI URL/key, Cloudflare token, account ID and list ID.
-- The Cloudflare token only needs **Account Rule Lists Edit**.
+  LAPI URL/key, Cloudflare token, account/zone/list IDs and Supabase URL/service-role key.
+- The Cloudflare token needs **Account Rule Lists Edit** and **Zone Analytics Read**.
 - Keep `crowdsec` out of the list name; Cloudflare limits such lists to one
   bulk update per 24 hours. `edge_bans` avoids that limit.
 - Cloudflared routes `cove.sujan-shrestha.info.np` to

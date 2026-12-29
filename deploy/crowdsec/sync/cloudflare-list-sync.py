@@ -1,22 +1,36 @@
 #!/usr/bin/env python3
-"""Sync active CrowdSec IP bans to a Cloudflare account IP list for edge WAF enforcement."""
+"""Sync CrowdSec bans to Cloudflare edge IP list and push security snapshot for the CMS."""
 import ipaddress
 import json
 import os
+import subprocess
 import sys
 import time
 import urllib.error
 import urllib.parse
 import urllib.request
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
 
 LAPI = os.environ.get("CROWDSEC_LAPI_URL", "http://127.0.0.1:8080").rstrip("/")
 LAPI_KEY = os.environ["CROWDSEC_BOUNCER_KEY"]
 CF_TOKEN = os.environ["CF_BOUNCER_TOKEN"]
 ACCOUNT_ID = os.environ["CF_ACCOUNT_ID"]
+ZONE_ID = os.environ.get("CF_ZONE_ID", "")
 LIST_ID = os.environ["CF_LIST_ID"]
 INTERVAL = max(10, int(os.environ.get("SYNC_INTERVAL", "30")))
+SNAPSHOT_INTERVAL = max(30, int(os.environ.get("SNAPSHOT_INTERVAL", "60")))
 ORIGINS = {o.strip() for o in os.environ.get("SYNC_ORIGINS", "crowdsec,cscli").split(",") if o.strip()}
+SUPABASE_URL = os.environ.get("SUPABASE_URL", "").rstrip("/")
+SUPABASE_SERVICE_ROLE_KEY = os.environ.get("SUPABASE_SERVICE_ROLE_KEY", "")
+COVE_ACCESS_LOG = Path(
+    os.environ.get(
+        "COVE_ACCESS_LOG",
+        str(Path(__file__).resolve().parent.parent / "logs" / "cove-access.log"),
+    )
+)
 CF_BASE = "https://api.cloudflare.com/client/v4"
+GRAPHQL_URL = f"{CF_BASE}/graphql"
 
 
 def api(url, headers, method="GET", body=None):
@@ -114,8 +128,281 @@ def sync_once():
     print(f"synced {len(wanted)} ban(s) to Cloudflare list {LIST_ID} (was {len(current)})", flush=True)
 
 
+def run_cmd(cmd):
+    proc = subprocess.run(cmd, capture_output=True, text=True, timeout=25)
+    if proc.returncode != 0:
+        raise RuntimeError((proc.stderr or proc.stdout or "").strip()[:300])
+    return proc.stdout
+
+
+def crowdsec_alerts():
+    try:
+        out = run_cmd(["docker", "exec", "crowdsec", "cscli", "alerts", "list", "-o", "json", "--limit", "100"])
+        alerts = json.loads(out) if out.strip() else []
+        rows = []
+        for alert in alerts or []:
+            source = alert.get("source") or {}
+            rows.append(
+                {
+                    "id": alert.get("id"),
+                    "created_at": alert.get("created_at") or alert.get("start_at"),
+                    "scenario": alert.get("scenario"),
+                    "message": alert.get("message"),
+                    "ip": source.get("ip") or source.get("value"),
+                    "country": source.get("cn"),
+                    "asn": source.get("as_number"),
+                    "as_name": source.get("as_name"),
+                    "events_count": alert.get("events_count"),
+                    "decisions": [
+                        {
+                            "id": decision.get("id"),
+                            "type": decision.get("type"),
+                            "scope": decision.get("scope"),
+                            "value": decision.get("value"),
+                            "duration": decision.get("duration"),
+                        }
+                        for decision in (alert.get("decisions") or [])
+                    ],
+                }
+            )
+        return {"alerts": rows, "error": None}
+    except Exception as exc:
+        return {"alerts": [], "error": str(exc)}
+
+
+def crowdsec_decisions():
+    try:
+        url = f"{LAPI}/v1/decisions?scopes=Ip&scopes=Range&types=ban"
+        decisions = api(url, {"X-Api-Key": LAPI_KEY}) or []
+        rows = [
+            {
+                "id": decision.get("id"),
+                "value": decision.get("value"),
+                "scope": decision.get("scope"),
+                "type": decision.get("type"),
+                "origin": decision.get("origin"),
+                "scenario": decision.get("scenario"),
+                "duration": decision.get("duration"),
+            }
+            for decision in decisions
+            if decision.get("scope") in ("Ip", "Range") and decision.get("type") == "ban"
+        ]
+        return {"decisions": rows, "error": None}
+    except Exception as exc:
+        return {"decisions": [], "error": str(exc)}
+
+
+def cove_logs():
+    try:
+        with COVE_ACCESS_LOG.open("rb") as handle:
+            handle.seek(0, 2)
+            size = handle.tell()
+            handle.seek(max(0, size - 512 * 1024))
+            lines = handle.read().decode(errors="replace").splitlines()
+            if size > 512 * 1024 and lines:
+                lines = lines[1:]
+        entries = []
+        for line in lines[-300:]:
+            try:
+                data = json.loads(line)
+            except ValueError:
+                continue
+            request = data.get("request") or {}
+            headers = request.get("headers") or {}
+            user_agent = ""
+            for key, value in headers.items():
+                if key.lower() == "user-agent":
+                    if isinstance(value, list) and value:
+                        user_agent = str(value[0])
+                    elif isinstance(value, str):
+                        user_agent = value
+                    break
+            ts = data.get("ts")
+            try:
+                occurred = datetime.fromtimestamp(float(ts), timezone.utc).isoformat()
+            except (TypeError, ValueError):
+                occurred = str(ts)
+            entries.append(
+                {
+                    "ts": occurred,
+                    "status": data.get("status"),
+                    "client_ip": request.get("client_ip") or request.get("remote_ip"),
+                    "method": request.get("method"),
+                    "host": request.get("host"),
+                    "path": request.get("uri"),
+                    "user_agent": user_agent[:300],
+                }
+            )
+        entries.reverse()
+        return {"entries": entries, "error": None}
+    except Exception as exc:
+        return {"entries": [], "error": str(exc)}
+
+
+def cloudflare_snapshot():
+    empty = {
+        "error": None,
+        "range_hours": 24,
+        "events": [],
+        "totals": {"requests": 0, "events": 0, "blocked": 0, "challenged": 0},
+        "top_paths": [],
+        "top_countries": [],
+        "top_statuses": [],
+        "top_user_agents": [],
+    }
+    if not ZONE_ID:
+        return {**empty, "error": "CF_ZONE_ID is not configured"}
+    now = datetime.now(timezone.utc)
+    since = (now - timedelta(hours=24)).strftime("%Y-%m-%dT%H:%M:%SZ")
+    until = now.strftime("%Y-%m-%dT%H:%M:%SZ")
+    time_filter = f'filter: {{datetime_geq: "{since}", datetime_leq: "{until}"}}'
+    query = f'''query {{
+      viewer {{
+        zones(filter: {{zoneTag: "{ZONE_ID}"}}) {{
+          firewallEventsAdaptive({time_filter}, limit: 100, orderBy: [datetime_DESC]) {{
+            action
+            clientAsn
+            clientCountryName
+            clientIp
+            clientRequestHttpHost
+            clientRequestHttpMethodName
+            clientRequestPath
+            edgeResponseStatus
+            datetime
+            description
+            ruleId
+            source
+            userAgent
+          }}
+          totalRequests: httpRequestsAdaptiveGroups({time_filter}, limit: 1) {{ count }}
+          topPaths: httpRequestsAdaptiveGroups({time_filter}, limit: 10, orderBy: [count_DESC]) {{
+            count
+            dimensions {{ clientRequestPath }}
+          }}
+          topCountries: httpRequestsAdaptiveGroups({time_filter}, limit: 10, orderBy: [count_DESC]) {{
+            count
+            dimensions {{ clientCountryName }}
+          }}
+          topStatuses: httpRequestsAdaptiveGroups({time_filter}, limit: 10, orderBy: [count_DESC]) {{
+            count
+            dimensions {{ edgeResponseStatus }}
+          }}
+          topAgents: httpRequestsAdaptiveGroups({time_filter}, limit: 10, orderBy: [count_DESC]) {{
+            count
+            dimensions {{ userAgent }}
+          }}
+        }}
+      }}
+    }}'''
+    try:
+        payload = api(
+            GRAPHQL_URL,
+            {"Authorization": f"Bearer {CF_TOKEN}", "Content-Type": "application/json"},
+            method="POST",
+            body={"query": query},
+        )
+    except Exception as exc:
+        return {**empty, "error": str(exc)}
+    if payload.get("errors"):
+        message = "; ".join(str(err.get("message", err)) for err in payload["errors"])
+        return {**empty, "error": message}
+    zones = (
+        (((payload.get("data") or {}).get("viewer") or {}).get("zones") or [])
+    )
+    if not zones:
+        return {**empty, "error": "zone not found in Cloudflare response"}
+    zone = zones[0]
+    raw_events = zone.get("firewallEventsAdaptive") or []
+    events = [
+        {
+            "datetime": event.get("datetime"),
+            "action": event.get("action"),
+            "ip": event.get("clientIP") or event.get("clientIp"),
+            "country": event.get("clientCountryName"),
+            "asn": event.get("clientAsn"),
+            "host": event.get("clientRequestHttpHost"),
+            "method": event.get("clientRequestHttpMethodName"),
+            "path": event.get("clientRequestPath"),
+            "status": event.get("edgeResponseStatus"),
+            "source": event.get("source"),
+            "rule": event.get("description") or event.get("ruleId"),
+            "user_agent": event.get("userAgent"),
+        }
+        for event in raw_events
+    ]
+
+    def bars(nodes, dimension):
+        rows = []
+        for node in nodes or []:
+            dimensions = node.get("dimensions") or {}
+            value = dimensions.get(dimension)
+            rows.append({"key": "(unknown)" if value is None else str(value), "count": node.get("count") or 0})
+        return rows
+
+    total_requests = ((zone.get("totalRequests") or [{}])[0]).get("count") or 0
+    challenged_actions = {"managed_challenge", "challenge", "js_challenge", "interactive_challenge"}
+    return {
+        "error": None,
+        "range_hours": 24,
+        "events": events,
+        "totals": {
+            "requests": total_requests,
+            "events": len(events),
+            "blocked": sum(1 for event in events if event.get("action") == "block"),
+            "challenged": sum(1 for event in events if event.get("action") in challenged_actions),
+        },
+        "top_paths": bars(zone.get("topPaths"), "clientRequestPath"),
+        "top_countries": bars(zone.get("topCountries"), "clientCountryName"),
+        "top_statuses": bars(zone.get("topStatuses"), "edgeResponseStatus"),
+        "top_user_agents": bars(zone.get("topAgents"), "userAgent"),
+    }
+
+
+def build_snapshot():
+    alerts = crowdsec_alerts()
+    decisions = crowdsec_decisions()
+    return {
+        "generated_at": datetime.now(timezone.utc).isoformat(),
+        "range_hours": 24,
+        "cloudflare": cloudflare_snapshot(),
+        "crowdsec": {
+            "alerts": alerts["alerts"],
+            "decisions": decisions["decisions"],
+            "error": alerts.get("error") or decisions.get("error"),
+        },
+        "cove_logs": cove_logs(),
+    }
+
+
+def push_snapshot():
+    if not SUPABASE_URL or not SUPABASE_SERVICE_ROLE_KEY:
+        return
+    snapshot = build_snapshot()
+    headers = {
+        "apikey": SUPABASE_SERVICE_ROLE_KEY,
+        "Authorization": f"Bearer {SUPABASE_SERVICE_ROLE_KEY}",
+        "Content-Type": "application/json",
+        "Prefer": "resolution=merge-duplicates,return=minimal",
+    }
+    api(
+        f"{SUPABASE_URL}/rest/v1/security_snapshots?on_conflict=key",
+        headers,
+        method="POST",
+        body=[{"key": "cove-security", "data": snapshot, "updated_at": snapshot["generated_at"]}],
+    )
+    cloudflare = snapshot["cloudflare"]
+    print(
+        f"security snapshot pushed: {len(cloudflare.get('events', []))} CF events, "
+        f"{len(snapshot['crowdsec']['alerts'])} alerts, "
+        f"{len(snapshot['cove_logs'].get('entries', []))} Cove requests"
+        + (f" (CF error: {cloudflare['error']})" if cloudflare.get("error") else ""),
+        flush=True,
+    )
+
+
 def main():
     once = "--once" in sys.argv[1:]
+    next_snapshot = 0.0
     while True:
         try:
             sync_once()
@@ -123,6 +410,12 @@ def main():
             print(f"sync error: {exc}", flush=True)
             if once:
                 return 1
+        if SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY and time.monotonic() >= next_snapshot:
+            try:
+                push_snapshot()
+            except Exception as exc:
+                print(f"snapshot error: {exc}", flush=True)
+            next_snapshot = time.monotonic() + SNAPSHOT_INTERVAL
         if once:
             return 0
         time.sleep(INTERVAL)

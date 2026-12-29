@@ -1,5 +1,5 @@
 [Unit]
-Description=Sync CrowdSec bans to Cloudflare edge IP list
+Description=Sync CrowdSec bans to Cloudflare and push security logs to Supabase
 After=network-online.target
 Wants=network-online.target
 
