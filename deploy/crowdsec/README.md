@@ -12,10 +12,12 @@ custom rule, `(ip.src in $edge_bans)`, applies `managed_challenge` at the edge
 for the whole zone.
 
 Every `SNAPSHOT_INTERVAL` seconds (default 60) it also pushes a JSON snapshot
-(CrowdSec alerts/decisions, Cove access-log tail and 24h Cloudflare traffic +
-security-event analytics) to Supabase table `security_snapshots`. The portfolio
-CMS reads it admin-only at `/admin/security-logs` via
-`/api/admin/security-logs`. Apply
+(CrowdSec alerts/decisions, Cove access-log tail, sync health, current Cloudflare
+edge list and 24h Cloudflare traffic + security-event analytics) to Supabase
+table `security_snapshots`. The portfolio CMS reads it admin-only at
+`/admin/security-logs` via `/api/admin/security-logs`. The same service polls
+`security_snapshots` rows keyed `action:<uuid>` for manual ban/unban requests
+queued from the CMS. Apply
 `supabase/migrations/20261229000000_security_snapshots.sql` in the portfolio
 project once.
 

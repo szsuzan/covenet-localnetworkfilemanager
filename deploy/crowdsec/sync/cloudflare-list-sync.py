@@ -31,6 +31,8 @@ COVE_ACCESS_LOG = Path(
 )
 CF_BASE = "https://api.cloudflare.com/client/v4"
 GRAPHQL_URL = f"{CF_BASE}/graphql"
+LAST_SYNC_AT = None
+LAST_SYNC_ERROR = None
 
 
 def api(url, headers, method="GET", body=None):
@@ -358,12 +360,95 @@ def cloudflare_snapshot():
     }
 
 
+def supabase_headers(prefer=None):
+    headers = {
+        "apikey": SUPABASE_SERVICE_ROLE_KEY,
+        "Authorization": f"Bearer {SUPABASE_SERVICE_ROLE_KEY}",
+        "Content-Type": "application/json",
+    }
+    if prefer:
+        headers["Prefer"] = prefer
+    return headers
+
+
+def process_actions():
+    if not SUPABASE_URL or not SUPABASE_SERVICE_ROLE_KEY:
+        return False
+    rows = api(
+        f"{SUPABASE_URL}/rest/v1/security_snapshots?select=key,data&key=like.action:*&order=updated_at.asc&limit=20",
+        supabase_headers(),
+    ) or []
+    processed = False
+    for row in rows:
+        key = row.get("key")
+        data = row.get("data") or {}
+        if data.get("status") != "pending":
+            continue
+        ip = str(data.get("ip") or "").strip()
+        action = data.get("action")
+        try:
+            if not ip:
+                raise RuntimeError("missing IP address")
+            if action == "ban":
+                duration = max(60, int(data.get("duration_seconds") or 3600))
+                reason = str(data.get("reason") or "manual from CMS")[:200]
+                run_cmd(
+                    [
+                        "docker",
+                        "exec",
+                        "crowdsec",
+                        "cscli",
+                        "decisions",
+                        "add",
+                        "--ip",
+                        ip,
+                        "--duration",
+                        f"{duration}s",
+                        "--reason",
+                        reason,
+                    ]
+                )
+                result = f"banned for {duration}s"
+            elif action == "unban":
+                out = run_cmd(
+                    ["docker", "exec", "crowdsec", "cscli", "decisions", "delete", "--ip", ip]
+                )
+                result = (out.strip().splitlines()[-1] if out.strip() else "unbanned")[:300]
+            else:
+                raise RuntimeError(f"unsupported action {action}")
+            data["status"] = "done"
+            data["result"] = result
+        except Exception as exc:
+            data["status"] = "error"
+            data["result"] = str(exc)[:300]
+        data["processed_at"] = datetime.now(timezone.utc).isoformat()
+        api(
+            f"{SUPABASE_URL}/rest/v1/security_snapshots?key=eq.{urllib.parse.quote(key, safe='')}",
+            supabase_headers("return=minimal"),
+            method="PATCH",
+            body={"data": data, "updated_at": data["processed_at"]},
+        )
+        print(f"action {action} {ip}: {data['status']} ({data['result']})", flush=True)
+        processed = True
+    return processed
+
+
 def build_snapshot():
     alerts = crowdsec_alerts()
     decisions = crowdsec_decisions()
+    try:
+        edge_items = [
+            {"ip": ip, "comment": comment} for ip, comment in sorted(current_items().items())
+        ]
+        edge_error = None
+    except Exception as exc:
+        edge_items = []
+        edge_error = str(exc)
     return {
         "generated_at": datetime.now(timezone.utc).isoformat(),
         "range_hours": 24,
+        "sync": {"last_check": LAST_SYNC_AT, "error": LAST_SYNC_ERROR},
+        "edge": {"items": edge_items, "error": edge_error},
         "cloudflare": cloudflare_snapshot(),
         "crowdsec": {
             "alerts": alerts["alerts"],
@@ -378,15 +463,9 @@ def push_snapshot():
     if not SUPABASE_URL or not SUPABASE_SERVICE_ROLE_KEY:
         return
     snapshot = build_snapshot()
-    headers = {
-        "apikey": SUPABASE_SERVICE_ROLE_KEY,
-        "Authorization": f"Bearer {SUPABASE_SERVICE_ROLE_KEY}",
-        "Content-Type": "application/json",
-        "Prefer": "resolution=merge-duplicates,return=minimal",
-    }
     api(
         f"{SUPABASE_URL}/rest/v1/security_snapshots?on_conflict=key",
-        headers,
+        supabase_headers("resolution=merge-duplicates,return=minimal"),
         method="POST",
         body=[{"key": "cove-security", "data": snapshot, "updated_at": snapshot["generated_at"]}],
     )
@@ -394,22 +473,34 @@ def push_snapshot():
     print(
         f"security snapshot pushed: {len(cloudflare.get('events', []))} CF events, "
         f"{len(snapshot['crowdsec']['alerts'])} alerts, "
-        f"{len(snapshot['cove_logs'].get('entries', []))} Cove requests"
+        f"{len(snapshot['cove_logs'].get('entries', []))} Cove requests, "
+        f"{len(snapshot['edge']['items'])} edge list IPs"
         + (f" (CF error: {cloudflare['error']})" if cloudflare.get("error") else ""),
         flush=True,
     )
 
 
 def main():
+    global LAST_SYNC_AT, LAST_SYNC_ERROR
     once = "--once" in sys.argv[1:]
     next_snapshot = 0.0
     while True:
+        actions_processed = False
+        try:
+            actions_processed = process_actions()
+        except Exception as exc:
+            print(f"action error: {exc}", flush=True)
         try:
             sync_once()
+            LAST_SYNC_ERROR = None
+            LAST_SYNC_AT = datetime.now(timezone.utc).isoformat()
         except Exception as exc:
+            LAST_SYNC_ERROR = str(exc)
             print(f"sync error: {exc}", flush=True)
             if once:
                 return 1
+        if actions_processed:
+            next_snapshot = 0.0
         if SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY and time.monotonic() >= next_snapshot:
             try:
                 push_snapshot()
