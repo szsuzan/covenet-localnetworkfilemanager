@@ -595,9 +595,44 @@ def process_actions():
     return processed
 
 
+def logs_cleared_at():
+    if not SUPABASE_URL or not SUPABASE_SERVICE_ROLE_KEY:
+        return None
+    try:
+        rows = (
+            api(
+                f"{SUPABASE_URL}/rest/v1/security_snapshots?select=data&key=eq."
+                + urllib.parse.quote("state:logs-cleared", safe=""),
+                supabase_headers(),
+            )
+            or []
+        )
+        value = ((rows[0].get("data") or {}).get("cleared_at")) if rows else None
+        if not value:
+            return None
+        return datetime.fromisoformat(str(value).replace("Z", "+00:00"))
+    except Exception:
+        return None
+
+
 def build_snapshot():
     alerts = crowdsec_alerts()
     decisions = crowdsec_decisions()
+    cleared_at = logs_cleared_at()
+
+    def keep_after_clear(value):
+        if cleared_at is None:
+            return True
+        try:
+            return datetime.fromisoformat(str(value).replace("Z", "+00:00")) >= cleared_at
+        except (TypeError, ValueError):
+            return True
+
+    alerts["alerts"] = [alert for alert in alerts["alerts"] if keep_after_clear(alert.get("created_at"))]
+    cloudflare = cloudflare_snapshot()
+    cloudflare["events"] = [event for event in cloudflare.get("events", []) if keep_after_clear(event.get("datetime"))]
+    cove = cove_logs()
+    cove["entries"] = [entry for entry in cove.get("entries", []) if keep_after_clear(entry.get("ts"))]
     try:
         edge_all = EDGE_CACHE if EDGE_CACHE is not None else current_items()
         edge_items = [
@@ -616,14 +651,14 @@ def build_snapshot():
         "range_hours": 24,
         "sync": {"last_check": LAST_SYNC_AT, "error": LAST_SYNC_ERROR},
         "edge": {"items": edge_items, "total": edge_total, "error": edge_error},
-        "cloudflare": cloudflare_snapshot(),
+        "cloudflare": cloudflare,
         "crowdsec": {
             "alerts": alerts["alerts"],
             "decisions": decisions["decisions"],
             "capi_count": decisions.get("capi_count", 0),
             "error": alerts.get("error") or decisions.get("error"),
         },
-        "cove_logs": cove_logs(),
+        "cove_logs": cove,
     }
 
 
