@@ -20,9 +20,14 @@ ZONE_ID = os.environ.get("CF_ZONE_ID", "")
 LIST_ID = os.environ["CF_LIST_ID"]
 INTERVAL = max(10, int(os.environ.get("SYNC_INTERVAL", "30")))
 SNAPSHOT_INTERVAL = max(30, int(os.environ.get("SNAPSHOT_INTERVAL", "60")))
-ORIGINS = {o.strip() for o in os.environ.get("SYNC_ORIGINS", "crowdsec,cscli").split(",") if o.strip()}
+ORIGINS = {o.strip() for o in os.environ.get("SYNC_ORIGINS", "crowdsec,cscli,CAPI").split(",") if o.strip()}
 SUPABASE_URL = os.environ.get("SUPABASE_URL", "").rstrip("/")
 SUPABASE_SERVICE_ROLE_KEY = os.environ.get("SUPABASE_SERVICE_ROLE_KEY", "")
+RESEND_API_KEY = os.environ.get("RESEND_API_KEY", "")
+ALERT_EMAIL = os.environ.get("ALERT_EMAIL", "")
+ALERT_WEBHOOK_URL = os.environ.get("ALERT_WEBHOOK_URL", "")
+NOTIFY_STATE_KEY = "state:notified-alerts"
+LAST_HISTORY_PRUNE = 0.0
 COVE_ACCESS_LOG = Path(
     os.environ.get(
         "COVE_ACCESS_LOG",
@@ -580,6 +585,145 @@ def build_snapshot():
     }
 
 
+def push_history(snapshot):
+    global LAST_HISTORY_PRUNE
+    if not SUPABASE_URL or not SUPABASE_SERVICE_ROLE_KEY:
+        return
+    bucket = int(time.time() // 300) * 300
+    ts = datetime.fromtimestamp(bucket, timezone.utc).isoformat()
+    cloudflare = snapshot.get("cloudflare") or {}
+    totals = cloudflare.get("totals") or {}
+    point = {
+        "ts": ts,
+        "requests": totals.get("requests", 0),
+        "events": totals.get("events", 0),
+        "blocked": totals.get("blocked", 0),
+        "challenged": totals.get("challenged", 0),
+        "alerts": len((snapshot.get("crowdsec") or {}).get("alerts") or []),
+        "decisions": len((snapshot.get("crowdsec") or {}).get("decisions") or []),
+        "edge_ips": len((snapshot.get("edge") or {}).get("items") or []),
+        "cove_requests": len((snapshot.get("cove_logs") or {}).get("entries") or []),
+    }
+    api(
+        f"{SUPABASE_URL}/rest/v1/security_snapshots?on_conflict=key",
+        supabase_headers("resolution=merge-duplicates,return=minimal"),
+        method="POST",
+        body=[{"key": f"history:{bucket}", "data": point, "updated_at": ts}],
+    )
+    now_mono = time.monotonic()
+    if now_mono - LAST_HISTORY_PRUNE > 3600:
+        LAST_HISTORY_PRUNE = now_mono
+        cutoff = (datetime.now(timezone.utc) - timedelta(days=7)).isoformat()
+        query = urllib.parse.urlencode({"key": "like.history:*", "updated_at": f"lt.{cutoff}"})
+        try:
+            api(
+                f"{SUPABASE_URL}/rest/v1/security_snapshots?{query}",
+                supabase_headers("return=minimal"),
+                method="DELETE",
+            )
+        except Exception as exc:
+            print(f"history prune error: {exc}", flush=True)
+
+
+def send_http(url, headers, body):
+    request_headers = dict(headers)
+    request_headers.setdefault("User-Agent", "cove-security-sync/1.0")
+    req = urllib.request.Request(
+        url, data=json.dumps(body).encode(), headers=request_headers, method="POST"
+    )
+    with urllib.request.urlopen(req, timeout=20) as res:
+        res.read()
+
+
+def notify_new_alerts(snapshot):
+    if not SUPABASE_URL or not SUPABASE_SERVICE_ROLE_KEY:
+        return
+    alerts = (snapshot.get("crowdsec") or {}).get("alerts") or []
+    by_id = {str(alert.get("id")): alert for alert in alerts if alert.get("id") is not None}
+    ids = list(by_id.keys())
+    if not ids:
+        return
+    state_url = (
+        f"{SUPABASE_URL}/rest/v1/security_snapshots?select=key,data&key=eq."
+        + urllib.parse.quote(NOTIFY_STATE_KEY, safe="")
+    )
+    rows = api(state_url, supabase_headers()) or []
+    now_iso = datetime.now(timezone.utc).isoformat()
+    if not rows:
+        api(
+            f"{SUPABASE_URL}/rest/v1/security_snapshots?on_conflict=key",
+            supabase_headers("resolution=merge-duplicates,return=minimal"),
+            method="POST",
+            body=[{"key": NOTIFY_STATE_KEY, "data": {"ids": ids[-500:]}, "updated_at": now_iso}],
+        )
+        return
+    previous = set((rows[0].get("data") or {}).get("ids") or [])
+    new_ids = [alert_id for alert_id in ids if alert_id not in previous]
+    if not new_ids:
+        return
+    new_alerts = [by_id[alert_id] for alert_id in new_ids]
+    lines = [
+        f"{alert.get('scenario')} — {alert.get('ip')} ({alert.get('country') or '??'}) at {alert.get('created_at')}"
+        for alert in new_alerts
+    ]
+    text = "New CrowdSec alert(s):\n" + "\n".join(lines)
+    html = (
+        "<h2>New CrowdSec alert(s)</h2><ul>"
+        + "".join(
+            f"<li><b>{alert.get('scenario')}</b> — {alert.get('ip')} "
+            f"({alert.get('country') or '??'}, {alert.get('as_name') or 'unknown AS'}) "
+            f"at {alert.get('created_at')}</li>"
+            for alert in new_alerts
+        )
+        + "</ul>"
+    )
+    attempted = False
+    sent = False
+    if RESEND_API_KEY and ALERT_EMAIL:
+        attempted = True
+        try:
+            send_http(
+                "https://api.resend.com/emails",
+                {
+                    "Authorization": f"Bearer {RESEND_API_KEY}",
+                    "Content-Type": "application/json",
+                },
+                {
+                    "from": "Cove Security <onboarding@resend.dev>",
+                    "to": [ALERT_EMAIL],
+                    "subject": f"Cove security: {len(new_alerts)} new alert(s)",
+                    "html": html,
+                    "text": text,
+                },
+            )
+            sent = True
+            print(f"alert email sent ({len(new_alerts)} new alert(s))", flush=True)
+        except Exception as exc:
+            print(f"alert email error: {exc}", flush=True)
+    if ALERT_WEBHOOK_URL:
+        attempted = True
+        try:
+            send_http(
+                ALERT_WEBHOOK_URL,
+                {"Content-Type": "application/json"},
+                {"text": text, "alerts": new_alerts},
+            )
+            sent = True
+            print(f"alert webhook sent ({len(new_alerts)} new alert(s))", flush=True)
+        except Exception as exc:
+            print(f"alert webhook error: {exc}", flush=True)
+    if not attempted:
+        sent = True
+    if sent:
+        merged = (list(previous) + new_ids)[-500:]
+        api(
+            f"{SUPABASE_URL}/rest/v1/security_snapshots?on_conflict=key",
+            supabase_headers("resolution=merge-duplicates,return=minimal"),
+            method="POST",
+            body=[{"key": NOTIFY_STATE_KEY, "data": {"ids": merged}, "updated_at": now_iso}],
+        )
+
+
 def push_snapshot():
     if not SUPABASE_URL or not SUPABASE_SERVICE_ROLE_KEY:
         return
@@ -590,6 +734,14 @@ def push_snapshot():
         method="POST",
         body=[{"key": "cove-security", "data": snapshot, "updated_at": snapshot["generated_at"]}],
     )
+    try:
+        push_history(snapshot)
+    except Exception as exc:
+        print(f"history error: {exc}", flush=True)
+    try:
+        notify_new_alerts(snapshot)
+    except Exception as exc:
+        print(f"notify error: {exc}", flush=True)
     cloudflare = snapshot["cloudflare"]
     print(
         f"security snapshot pushed: {len(cloudflare.get('events', []))} CF events, "

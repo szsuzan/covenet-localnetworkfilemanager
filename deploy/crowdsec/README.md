@@ -19,7 +19,13 @@ table `security_snapshots`. The portfolio CMS reads it admin-only at
 `security_snapshots` rows keyed `action:<uuid>` for manual ban/unban/allowlist
 requests queued from the CMS. Allowlisted IPs are excluded from edge sync and
 written to the CrowdSec parser `/etc/crowdsec/parsers/s02-enrich/cove-allowlist.yaml`
-(reloaded with SIGHUP; optional expiry). Apply
+(reloaded with SIGHUP; optional expiry).
+
+It also stores 5-minute history points under `history:<bucket>` (pruned after 7
+days) for CMS trends, and emails new CrowdSec alerts via Resend (`RESEND_API_KEY`
+and `ALERT_EMAIL` in the env file; optional `ALERT_WEBHOOK_URL` too). Decision
+origins synced are `crowdsec,cscli,CAPI`; CAPI decisions only appear once the
+CrowdSec Console/online API is enrolled. Apply
 `supabase/migrations/20261229000000_security_snapshots.sql` in the portfolio
 project once.
 
