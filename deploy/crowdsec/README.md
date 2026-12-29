@@ -26,7 +26,9 @@ days) for CMS trends, and emails new CrowdSec alerts via Resend (`RESEND_API_KEY
 and `ALERT_EMAIL` in the env file; optional `ALERT_WEBHOOK_URL` too), batching
 alerts with `ALERT_COOLDOWN_SECONDS` (default 300). Decision origins synced are
 `crowdsec,cscli,CAPI`; CAPI decisions only appear once the CrowdSec Console/online
-API is enrolled.
+API is enrolled. Edge sync caps the Cloudflare list at `MAX_EDGE_ITEMS` (default
+9500) because the Free plan list limit is 10,000; local bans take priority over
+community CAPI entries.
 
 SSH detection: `ssh-journal-shipper.service` forwards `journalctl _COMM=sshd`
 lines to `logs/ssh.log`, read by CrowdSec via `acquis.d/ssh.yaml`. Custom Cove

@@ -27,8 +27,10 @@ RESEND_API_KEY = os.environ.get("RESEND_API_KEY", "")
 ALERT_EMAIL = os.environ.get("ALERT_EMAIL", "")
 ALERT_WEBHOOK_URL = os.environ.get("ALERT_WEBHOOK_URL", "")
 ALERT_COOLDOWN = max(0, int(os.environ.get("ALERT_COOLDOWN_SECONDS", "300")))
+MAX_EDGE_ITEMS = max(1, int(os.environ.get("MAX_EDGE_ITEMS", "9500")))
 NOTIFY_STATE_KEY = "state:notified-alerts"
 LAST_HISTORY_PRUNE = 0.0
+EDGE_CACHE = None
 COVE_ACCESS_LOG = Path(
     os.environ.get(
         "COVE_ACCESS_LOG",
@@ -62,11 +64,13 @@ def api(url, headers, method="GET", body=None):
 def desired_items():
     url = f"{LAPI}/v1/decisions?scopes=Ip&scopes=Range&types=ban"
     decisions = api(url, {"X-Api-Key": LAPI_KEY}) or []
-    items = {}
+    local_items = {}
+    capi_items = {}
     for decision in decisions:
         if decision.get("scope") not in ("Ip", "Range") or decision.get("type") != "ban":
             continue
-        if ORIGINS and decision.get("origin") not in ORIGINS:
+        origin = decision.get("origin") or ""
+        if ORIGINS and origin not in ORIGINS:
             continue
         try:
             net = ipaddress.ip_network(decision["value"], strict=False)
@@ -82,7 +86,17 @@ def desired_items():
         ip = str(net.network_address) if net.num_addresses == 1 else str(net)
         if ip in ALLOWLIST_IPS or decision.get("value") in ALLOWLIST_IPS:
             continue
-        items[ip] = f"{decision.get('origin', '')}:{decision.get('scenario', '')}"[:200]
+        entry = f"{origin}:{decision.get('scenario', '')}"[:200]
+        if origin == "CAPI":
+            capi_items[ip] = entry
+        else:
+            local_items[ip] = entry
+    if len(local_items) >= MAX_EDGE_ITEMS:
+        return dict(sorted(local_items.items())[:MAX_EDGE_ITEMS])
+    items = dict(local_items)
+    remaining = MAX_EDGE_ITEMS - len(local_items)
+    for ip in sorted(capi_items)[:remaining]:
+        items[ip] = capi_items[ip]
     return items
 
 
@@ -132,11 +146,14 @@ def push_items(items):
 
 
 def sync_once():
+    global EDGE_CACHE
     wanted = desired_items()
     current = current_items()
     if set(wanted) == set(current):
+        EDGE_CACHE = current
         return
     push_items(wanted)
+    EDGE_CACHE = wanted
     print(f"synced {len(wanted)} ban(s) to Cloudflare list {LIST_ID} (was {len(current)})", flush=True)
 
 
@@ -265,22 +282,28 @@ def crowdsec_decisions():
     try:
         url = f"{LAPI}/v1/decisions?scopes=Ip&scopes=Range&types=ban"
         decisions = api(url, {"X-Api-Key": LAPI_KEY}) or []
-        rows = [
-            {
-                "id": decision.get("id"),
-                "value": decision.get("value"),
-                "scope": decision.get("scope"),
-                "type": decision.get("type"),
-                "origin": decision.get("origin"),
-                "scenario": decision.get("scenario"),
-                "duration": decision.get("duration"),
-            }
-            for decision in decisions
-            if decision.get("scope") in ("Ip", "Range") and decision.get("type") == "ban"
-        ]
-        return {"decisions": rows, "error": None}
+        rows = []
+        capi_count = 0
+        for decision in decisions:
+            if decision.get("scope") not in ("Ip", "Range") or decision.get("type") != "ban":
+                continue
+            if decision.get("origin") == "CAPI":
+                capi_count += 1
+                continue
+            rows.append(
+                {
+                    "id": decision.get("id"),
+                    "value": decision.get("value"),
+                    "scope": decision.get("scope"),
+                    "type": decision.get("type"),
+                    "origin": decision.get("origin"),
+                    "scenario": decision.get("scenario"),
+                    "duration": decision.get("duration"),
+                }
+            )
+        return {"decisions": rows, "capi_count": capi_count, "error": None}
     except Exception as exc:
-        return {"decisions": [], "error": str(exc)}
+        return {"decisions": [], "capi_count": 0, "error": str(exc)}
 
 
 def cove_logs():
@@ -572,22 +595,28 @@ def build_snapshot():
     alerts = crowdsec_alerts()
     decisions = crowdsec_decisions()
     try:
+        edge_all = EDGE_CACHE if EDGE_CACHE is not None else current_items()
         edge_items = [
-            {"ip": ip, "comment": comment} for ip, comment in sorted(current_items().items())
-        ]
+            {"ip": ip, "comment": comment}
+            for ip, comment in sorted(edge_all.items())
+            if not str(comment).startswith("CAPI:")
+        ][:500]
+        edge_total = len(edge_all)
         edge_error = None
     except Exception as exc:
         edge_items = []
+        edge_total = 0
         edge_error = str(exc)
     return {
         "generated_at": datetime.now(timezone.utc).isoformat(),
         "range_hours": 24,
         "sync": {"last_check": LAST_SYNC_AT, "error": LAST_SYNC_ERROR},
-        "edge": {"items": edge_items, "error": edge_error},
+        "edge": {"items": edge_items, "total": edge_total, "error": edge_error},
         "cloudflare": cloudflare_snapshot(),
         "crowdsec": {
             "alerts": alerts["alerts"],
             "decisions": decisions["decisions"],
+            "capi_count": decisions.get("capi_count", 0),
             "error": alerts.get("error") or decisions.get("error"),
         },
         "cove_logs": cove_logs(),
@@ -609,7 +638,8 @@ def push_history(snapshot):
         "blocked": totals.get("blocked", 0),
         "challenged": totals.get("challenged", 0),
         "alerts": len((snapshot.get("crowdsec") or {}).get("alerts") or []),
-        "decisions": len((snapshot.get("crowdsec") or {}).get("decisions") or []),
+        "decisions": len((snapshot.get("crowdsec") or {}).get("decisions") or [])
+        + int((snapshot.get("crowdsec") or {}).get("capi_count") or 0),
         "edge_ips": len((snapshot.get("edge") or {}).get("items") or []),
         "cove_requests": len((snapshot.get("cove_logs") or {}).get("entries") or []),
     }
@@ -798,7 +828,7 @@ def push_snapshot():
         f"security snapshot pushed: {len(cloudflare.get('events', []))} CF events, "
         f"{len(snapshot['crowdsec']['alerts'])} alerts, "
         f"{len(snapshot['cove_logs'].get('entries', []))} Cove requests, "
-        f"{len(snapshot['edge']['items'])} edge list IPs"
+        f"{snapshot['edge'].get('total', len(snapshot['edge']['items']))} edge list IPs"
         + (f" (CF error: {cloudflare['error']})" if cloudflare.get("error") else ""),
         flush=True,
     )
