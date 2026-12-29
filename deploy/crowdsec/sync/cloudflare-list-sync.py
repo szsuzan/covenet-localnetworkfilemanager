@@ -26,6 +26,7 @@ SUPABASE_SERVICE_ROLE_KEY = os.environ.get("SUPABASE_SERVICE_ROLE_KEY", "")
 RESEND_API_KEY = os.environ.get("RESEND_API_KEY", "")
 ALERT_EMAIL = os.environ.get("ALERT_EMAIL", "")
 ALERT_WEBHOOK_URL = os.environ.get("ALERT_WEBHOOK_URL", "")
+ALERT_COOLDOWN = max(0, int(os.environ.get("ALERT_COOLDOWN_SECONDS", "300")))
 NOTIFY_STATE_KEY = "state:notified-alerts"
 LAST_HISTORY_PRUNE = 0.0
 COVE_ACCESS_LOG = Path(
@@ -365,6 +366,9 @@ def cloudflare_snapshot():
             userAgent
           }}
           totalRequests: httpRequestsAdaptiveGroups({time_filter}, limit: 1) {{ count }}
+          eventActions: firewallEventsAdaptive({time_filter}, limit: 10000) {{
+            action
+          }}
           topPaths: httpRequestsAdaptiveGroups({time_filter}, limit: 10, orderBy: [count_DESC]) {{
             count
             dimensions {{ clientRequestPath }}
@@ -430,16 +434,21 @@ def cloudflare_snapshot():
         return rows
 
     total_requests = ((zone.get("totalRequests") or [{}])[0]).get("count") or 0
-    challenged_actions = {"managed_challenge", "challenge", "js_challenge", "interactive_challenge"}
+    all_actions = [
+        str(node.get("action") or "").lower()
+        for node in (zone.get("eventActions") or zone.get("firewallEventsAdaptive") or [])
+    ]
     return {
         "error": None,
         "range_hours": 24,
         "events": events,
         "totals": {
             "requests": total_requests,
-            "events": len(events),
-            "blocked": sum(1 for event in events if event.get("action") == "block"),
-            "challenged": sum(1 for event in events if event.get("action") in challenged_actions),
+            "events": len(all_actions) if all_actions else len(events),
+            "blocked": sum(1 for action in all_actions if action == "block"),
+            "challenged": sum(
+                1 for action in all_actions if "challenge" in action and "bypassed" not in action
+            ),
         },
         "top_paths": bars(zone.get("topPaths"), "clientRequestPath"),
         "top_countries": bars(zone.get("topCountries"), "clientCountryName"),
@@ -648,80 +657,122 @@ def notify_new_alerts(snapshot):
         + urllib.parse.quote(NOTIFY_STATE_KEY, safe="")
     )
     rows = api(state_url, supabase_headers()) or []
-    now_iso = datetime.now(timezone.utc).isoformat()
+    now = datetime.now(timezone.utc)
+    now_iso = now.isoformat()
     if not rows:
         api(
             f"{SUPABASE_URL}/rest/v1/security_snapshots?on_conflict=key",
             supabase_headers("resolution=merge-duplicates,return=minimal"),
             method="POST",
-            body=[{"key": NOTIFY_STATE_KEY, "data": {"ids": ids[-500:]}, "updated_at": now_iso}],
+            body=[
+                {
+                    "key": NOTIFY_STATE_KEY,
+                    "data": {"ids": ids[-500:], "pending": [], "last_sent": None},
+                    "updated_at": now_iso,
+                }
+            ],
         )
         return
-    previous = set((rows[0].get("data") or {}).get("ids") or [])
-    new_ids = [alert_id for alert_id in ids if alert_id not in previous]
-    if not new_ids:
-        return
-    new_alerts = [by_id[alert_id] for alert_id in new_ids]
-    lines = [
-        f"{alert.get('scenario')} — {alert.get('ip')} ({alert.get('country') or '??'}) at {alert.get('created_at')}"
-        for alert in new_alerts
-    ]
-    text = "New CrowdSec alert(s):\n" + "\n".join(lines)
-    html = (
-        "<h2>New CrowdSec alert(s)</h2><ul>"
-        + "".join(
-            f"<li><b>{alert.get('scenario')}</b> — {alert.get('ip')} "
-            f"({alert.get('country') or '??'}, {alert.get('as_name') or 'unknown AS'}) "
-            f"at {alert.get('created_at')}</li>"
-            for alert in new_alerts
-        )
-        + "</ul>"
+    data = rows[0].get("data") or {}
+    previous = set(data.get("ids") or [])
+    pending = [item for item in (data.get("pending") or []) if isinstance(item, dict)]
+    pending_ids = {str(item.get("id")) for item in pending}
+    for alert_id in ids:
+        if alert_id in previous or alert_id in pending_ids:
+            continue
+        alert = by_id[alert_id]
+        pending.append({key: alert.get(key) for key in ("id", "created_at", "scenario", "ip", "country", "as_name")})
+        pending_ids.add(alert_id)
+    last_sent = None
+    if data.get("last_sent"):
+        try:
+            last_sent = datetime.fromisoformat(str(data["last_sent"]).replace("Z", "+00:00"))
+        except ValueError:
+            last_sent = None
+    configured = bool((RESEND_API_KEY and ALERT_EMAIL) or ALERT_WEBHOOK_URL)
+    due = (
+        not configured
+        or not pending
+        or last_sent is None
+        or (now - last_sent).total_seconds() >= ALERT_COOLDOWN
     )
-    attempted = False
-    sent = False
-    if RESEND_API_KEY and ALERT_EMAIL:
-        attempted = True
-        try:
-            send_http(
-                "https://api.resend.com/emails",
-                {
-                    "Authorization": f"Bearer {RESEND_API_KEY}",
-                    "Content-Type": "application/json",
-                },
-                {
-                    "from": "Cove Security <onboarding@resend.dev>",
-                    "to": [ALERT_EMAIL],
-                    "subject": f"Cove security: {len(new_alerts)} new alert(s)",
-                    "html": html,
-                    "text": text,
-                },
+    if pending and due:
+        shown = pending[:25]
+        lines = [
+            f"{alert.get('scenario')} — {alert.get('ip')} ({alert.get('country') or '??'}) at {alert.get('created_at')}"
+            for alert in shown
+        ]
+        if len(pending) > len(shown):
+            lines.append(f"...and {len(pending) - len(shown)} more alert(s)")
+        text = "New CrowdSec alert(s):\n" + "\n".join(lines)
+        html = (
+            "<h2>New CrowdSec alert(s)</h2><ul>"
+            + "".join(
+                f"<li><b>{alert.get('scenario')}</b> — {alert.get('ip')} "
+                f"({alert.get('country') or '??'}, {alert.get('as_name') or 'unknown AS'}) "
+                f"at {alert.get('created_at')}</li>"
+                for alert in shown
             )
-            sent = True
-            print(f"alert email sent ({len(new_alerts)} new alert(s))", flush=True)
-        except Exception as exc:
-            print(f"alert email error: {exc}", flush=True)
-    if ALERT_WEBHOOK_URL:
-        attempted = True
-        try:
-            send_http(
-                ALERT_WEBHOOK_URL,
-                {"Content-Type": "application/json"},
-                {"text": text, "alerts": new_alerts},
-            )
-            sent = True
-            print(f"alert webhook sent ({len(new_alerts)} new alert(s))", flush=True)
-        except Exception as exc:
-            print(f"alert webhook error: {exc}", flush=True)
-    if not attempted:
-        sent = True
-    if sent:
-        merged = (list(previous) + new_ids)[-500:]
-        api(
-            f"{SUPABASE_URL}/rest/v1/security_snapshots?on_conflict=key",
-            supabase_headers("resolution=merge-duplicates,return=minimal"),
-            method="POST",
-            body=[{"key": NOTIFY_STATE_KEY, "data": {"ids": merged}, "updated_at": now_iso}],
+            + "</ul>"
+            + (f"<p>...and {len(pending) - len(shown)} more alert(s)</p>" if len(pending) > len(shown) else "")
         )
+        attempted = False
+        sent = False
+        if RESEND_API_KEY and ALERT_EMAIL:
+            attempted = True
+            try:
+                send_http(
+                    "https://api.resend.com/emails",
+                    {
+                        "Authorization": f"Bearer {RESEND_API_KEY}",
+                        "Content-Type": "application/json",
+                    },
+                    {
+                        "from": "Cove Security <onboarding@resend.dev>",
+                        "to": [ALERT_EMAIL],
+                        "subject": f"Cove security: {len(pending)} new alert(s)",
+                        "html": html,
+                        "text": text,
+                    },
+                )
+                sent = True
+                print(f"alert email sent ({len(pending)} new alert(s))", flush=True)
+            except Exception as exc:
+                print(f"alert email error: {exc}", flush=True)
+        if ALERT_WEBHOOK_URL:
+            attempted = True
+            try:
+                send_http(
+                    ALERT_WEBHOOK_URL,
+                    {"Content-Type": "application/json"},
+                    {"text": text, "alerts": pending},
+                )
+                sent = True
+                print(f"alert webhook sent ({len(pending)} new alert(s))", flush=True)
+            except Exception as exc:
+                print(f"alert webhook error: {exc}", flush=True)
+        if not attempted:
+            sent = True
+        if sent:
+            pending = []
+            last_sent = now
+    merged_ids = (list(previous) + [alert_id for alert_id in ids if alert_id not in previous])[-500:]
+    api(
+        f"{SUPABASE_URL}/rest/v1/security_snapshots?on_conflict=key",
+        supabase_headers("resolution=merge-duplicates,return=minimal"),
+        method="POST",
+        body=[
+            {
+                "key": NOTIFY_STATE_KEY,
+                "data": {
+                    "ids": merged_ids,
+                    "pending": pending if configured else [],
+                    "last_sent": last_sent.isoformat() if last_sent else None,
+                },
+                "updated_at": now_iso,
+            }
+        ],
+    )
 
 
 def push_snapshot():

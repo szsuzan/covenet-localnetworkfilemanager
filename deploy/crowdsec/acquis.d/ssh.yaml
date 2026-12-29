@@ -1,0 +1,4 @@
+filenames:
+  - /var/log/cove/ssh.log
+labels:
+  type: syslog

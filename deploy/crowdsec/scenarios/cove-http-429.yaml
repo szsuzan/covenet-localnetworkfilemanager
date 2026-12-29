@@ -1,0 +1,15 @@
+type: leaky
+name: cove/http-429-abuse
+description: "Repeated HTTP 429 responses from one IP on Cove"
+filter: "evt.Meta.log_type in ['http_access-log'] && evt.Meta.http_status == '429'"
+groupby: "evt.Meta.source_ip"
+distinct: evt.Meta.http_path
+capacity: 10
+leakspeed: 30s
+blackhole: 5m
+labels:
+  remediation: true
+  behavior: "http:abuse"
+  intent: malicious
+  label: "Repeated Cove 429 rate-limit abuse"
+  service: http

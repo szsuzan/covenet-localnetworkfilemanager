@@ -1,0 +1,15 @@
+type: leaky
+name: cove/http-upload-abuse
+description: "Repeated unauthorized upload attempts on Cove"
+filter: "evt.Meta.log_type in ['http_access-log'] && evt.Meta.http_status in ['401', '403'] && evt.Meta.http_path startsWith '/api/upload'"
+groupby: "evt.Meta.source_ip"
+distinct: evt.Meta.http_path
+capacity: 10
+leakspeed: 10s
+blackhole: 5m
+labels:
+  remediation: true
+  behavior: "http:upload"
+  intent: malicious
+  label: "Repeated Cove upload abuse"
+  service: http

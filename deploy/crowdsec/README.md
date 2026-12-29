@@ -23,9 +23,16 @@ written to the CrowdSec parser `/etc/crowdsec/parsers/s02-enrich/cove-allowlist.
 
 It also stores 5-minute history points under `history:<bucket>` (pruned after 7
 days) for CMS trends, and emails new CrowdSec alerts via Resend (`RESEND_API_KEY`
-and `ALERT_EMAIL` in the env file; optional `ALERT_WEBHOOK_URL` too). Decision
-origins synced are `crowdsec,cscli,CAPI`; CAPI decisions only appear once the
-CrowdSec Console/online API is enrolled. Apply
+and `ALERT_EMAIL` in the env file; optional `ALERT_WEBHOOK_URL` too), batching
+alerts with `ALERT_COOLDOWN_SECONDS` (default 300). Decision origins synced are
+`crowdsec,cscli,CAPI`; CAPI decisions only appear once the CrowdSec Console/online
+API is enrolled.
+
+SSH detection: `ssh-journal-shipper.service` forwards `journalctl _COMM=sshd`
+lines to `logs/ssh.log`, read by CrowdSec via `acquis.d/ssh.yaml`. Custom Cove
+scenarios live in `scenarios/cove-*.yaml` and are bind-mounted into CrowdSec.
+`security-healthcheck.timer` runs every 5 minutes and emails if services are
+down or the snapshot is older than 10 minutes. Apply
 `supabase/migrations/20261229000000_security_snapshots.sql` in the portfolio
 project once.
 

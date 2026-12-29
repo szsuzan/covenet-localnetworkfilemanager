@@ -1,0 +1,6 @@
+[Unit]
+Description=Check Cove security sync health and snapshot freshness
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/python3 %h/Development/InternalWebSharing/deploy/crowdsec/sync/security-healthcheck.py

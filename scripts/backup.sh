@@ -63,6 +63,32 @@ for dir in "$HOME/.cloudflared" "$HOME/.local/share/caddy"; do
   rsync -a --exclude '*.log' "$dir/" "$CONFIG_DIR/$name/"
 done
 
+# CrowdSec config/state and the CMS sync secret (root-owned container paths are
+# read through the container so the backup script itself stays unprivileged).
+CS_DIR="$CONFIG_DIR/crowdsec"
+mkdir -p "$CS_DIR" "$CS_DIR/sync"
+chmod 700 "$CS_DIR" "$CS_DIR/sync"
+if [ -f "$APP_DIR/deploy/crowdsec/sync/cloudflare-sync.env" ]; then
+  install -m 600 "$APP_DIR/deploy/crowdsec/sync/cloudflare-sync.env" "$CS_DIR/sync/cloudflare-sync.env"
+fi
+if command -v docker >/dev/null 2>&1 && docker ps --format '{{.Names}}' 2>/dev/null | grep -qx crowdsec; then
+  (
+    docker exec crowdsec tar -cf - -C / \
+      etc/crowdsec/config.yaml \
+      etc/crowdsec/local_api_credentials.yaml \
+      etc/crowdsec/online_api_credentials.yaml \
+      etc/crowdsec/acquis.d \
+      etc/crowdsec/scenarios \
+      var/lib/crowdsec/data/crowdsec.db 2>/dev/null || true
+  ) | tar -xf - -C "$CS_DIR" 2>/dev/null || true
+  if docker exec crowdsec test -f /etc/crowdsec/parsers/s02-enrich/cove-allowlist.yaml; then
+    mkdir -p "$CS_DIR/etc/crowdsec/parsers/s02-enrich"
+    docker exec crowdsec cat /etc/crowdsec/parsers/s02-enrich/cove-allowlist.yaml \
+      > "$CS_DIR/etc/crowdsec/parsers/s02-enrich/cove-allowlist.yaml"
+  fi
+  chmod -R go-rwx "$CS_DIR"
+fi
+
 # Optional encrypted off-site copy. Initialise the repository once with
 # `restic init`; RESTIC_PASSWORD_FILE must point to a 600 file outside the backup.
 if [ -n "${RESTIC_REPOSITORY:-}" ] && command -v restic >/dev/null 2>&1; then

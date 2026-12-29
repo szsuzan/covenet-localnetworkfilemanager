@@ -17,3 +17,5 @@ services:
       - ./data:/var/lib/crowdsec/data
       - ./logs:/var/log/cove:ro
       - ./acquis.d:/etc/crowdsec/acquis.d:ro
+      - ./scenarios/cove-http-429.yaml:/etc/crowdsec/scenarios/cove-http-429.yaml:ro
+      - ./scenarios/cove-upload-abuse.yaml:/etc/crowdsec/scenarios/cove-upload-abuse.yaml:ro
