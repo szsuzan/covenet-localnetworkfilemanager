@@ -31,6 +31,8 @@ COVE_ACCESS_LOG = Path(
 )
 CF_BASE = "https://api.cloudflare.com/client/v4"
 GRAPHQL_URL = f"{CF_BASE}/graphql"
+ALLOWLIST_PARSER = "/etc/crowdsec/parsers/s02-enrich/cove-allowlist.yaml"
+ALLOWLIST_IPS = set()
 LAST_SYNC_AT = None
 LAST_SYNC_ERROR = None
 
@@ -72,6 +74,8 @@ def desired_items():
         if net.version == 6 and 64 < net.prefixlen < 128:
             net = net.supernet(new_prefix=64)
         ip = str(net.network_address) if net.num_addresses == 1 else str(net)
+        if ip in ALLOWLIST_IPS or decision.get("value") in ALLOWLIST_IPS:
+            continue
         items[ip] = f"{decision.get('origin', '')}:{decision.get('scenario', '')}"[:200]
     return items
 
@@ -135,6 +139,85 @@ def run_cmd(cmd):
     if proc.returncode != 0:
         raise RuntimeError((proc.stderr or proc.stdout or "").strip()[:300])
     return proc.stdout
+
+
+def allowlist_rows():
+    if not SUPABASE_URL or not SUPABASE_SERVICE_ROLE_KEY:
+        return []
+    return (
+        api(
+            f"{SUPABASE_URL}/rest/v1/security_snapshots?select=key,data&key=like.allowlist:*&order=updated_at.asc&limit=1000",
+            supabase_headers(),
+        )
+        or []
+    )
+
+
+def delete_row(key):
+    api(
+        f"{SUPABASE_URL}/rest/v1/security_snapshots?key=eq.{urllib.parse.quote(key, safe='')}",
+        supabase_headers("return=minimal"),
+        method="DELETE",
+    )
+
+
+def refresh_allowlist():
+    global ALLOWLIST_IPS
+    if not SUPABASE_URL or not SUPABASE_SERVICE_ROLE_KEY:
+        return False
+    now = datetime.now(timezone.utc)
+    ips = set()
+    changed = False
+    for row in allowlist_rows():
+        data = row.get("data") or {}
+        ip = str(data.get("ip") or "").strip()
+        if not ip:
+            continue
+        expires = data.get("expires_at")
+        if expires:
+            try:
+                expires_at = datetime.fromisoformat(str(expires).replace("Z", "+00:00"))
+                if expires_at <= now:
+                    delete_row(row["key"])
+                    changed = True
+                    continue
+            except ValueError:
+                pass
+        ips.add(ip)
+    ALLOWLIST_IPS = ips
+    content = ""
+    if ips:
+        lines = "\n".join(f'    - "{ip}"' for ip in sorted(ips))
+        content = (
+            'name: cove/cms-allowlist\n'
+            'description: "CMS allowlisted IPs"\n'
+            "whitelist:\n"
+            '  reason: "CMS allowlist"\n'
+            "  ip:\n"
+            f"{lines}\n"
+        )
+    try:
+        current = run_cmd(["docker", "exec", "crowdsec", "cat", ALLOWLIST_PARSER])
+    except Exception:
+        current = ""
+    if current != content:
+        if content:
+            proc = subprocess.run(
+                ["docker", "exec", "-i", "crowdsec", "sh", "-c", f"cat > {ALLOWLIST_PARSER}"],
+                input=content,
+                capture_output=True,
+                text=True,
+                timeout=25,
+            )
+            if proc.returncode != 0:
+                raise RuntimeError((proc.stderr or proc.stdout or "").strip()[:300])
+        else:
+            run_cmd(["docker", "exec", "crowdsec", "rm", "-f", ALLOWLIST_PARSER])
+        run_cmd(["docker", "exec", "crowdsec", "kill", "-HUP", "1"])
+        time.sleep(2)
+        print(f"updated CrowdSec allowlist ({len(ips)} IPs)", flush=True)
+        changed = True
+    return changed
 
 
 def crowdsec_alerts():
@@ -414,6 +497,44 @@ def process_actions():
                     ["docker", "exec", "crowdsec", "cscli", "decisions", "delete", "--ip", ip]
                 )
                 result = (out.strip().splitlines()[-1] if out.strip() else "unbanned")[:300]
+            elif action == "allow":
+                for row in allowlist_rows():
+                    if (row.get("data") or {}).get("ip") == ip:
+                        delete_row(row["key"])
+                duration = int(data.get("duration_seconds") or 0)
+                expires_at = None
+                now_iso = datetime.now(timezone.utc).isoformat()
+                if duration > 0:
+                    expires_at = (
+                        datetime.now(timezone.utc) + timedelta(seconds=duration)
+                    ).isoformat()
+                allow = {
+                    "id": data.get("id"),
+                    "ip": ip,
+                    "note": data.get("reason"),
+                    "requested_by": data.get("requested_by"),
+                    "created_at": now_iso,
+                    "expires_at": expires_at,
+                }
+                api(
+                    f"{SUPABASE_URL}/rest/v1/security_snapshots",
+                    supabase_headers("return=minimal"),
+                    method="POST",
+                    body=[{"key": f"allowlist:{data.get('id')}", "data": allow, "updated_at": now_iso}],
+                )
+                run_cmd(
+                    ["docker", "exec", "crowdsec", "cscli", "decisions", "delete", "--ip", ip]
+                )
+                refresh_allowlist()
+                result = f"allowlisted until {expires_at}" if expires_at else "allowlisted until removed"
+            elif action == "unallow":
+                removed = 0
+                for row in allowlist_rows():
+                    if (row.get("data") or {}).get("ip") == ip:
+                        delete_row(row["key"])
+                        removed += 1
+                refresh_allowlist()
+                result = f"removed {removed} allowlist entr{'y' if removed == 1 else 'ies'}"
             else:
                 raise RuntimeError(f"unsupported action {action}")
             data["status"] = "done"
@@ -486,6 +607,10 @@ def main():
     next_snapshot = 0.0
     while True:
         actions_processed = False
+        try:
+            refresh_allowlist()
+        except Exception as exc:
+            print(f"allowlist error: {exc}", flush=True)
         try:
             actions_processed = process_actions()
         except Exception as exc:
