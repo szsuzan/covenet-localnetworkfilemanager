@@ -16,8 +16,10 @@ Every `SNAPSHOT_INTERVAL` seconds (default 60) it also pushes a JSON snapshot
 edge list and 24h Cloudflare traffic + security-event analytics) to Supabase
 table `security_snapshots`. The portfolio CMS reads it admin-only at
 `/admin/security-logs` via `/api/admin/security-logs`. The same service polls
-`security_snapshots` rows keyed `action:<uuid>` for manual ban/unban requests
-queued from the CMS. Apply
+`security_snapshots` rows keyed `action:<uuid>` for manual ban/unban/allowlist
+requests queued from the CMS. Allowlisted IPs are excluded from edge sync and
+written to the CrowdSec parser `/etc/crowdsec/parsers/s02-enrich/cove-allowlist.yaml`
+(reloaded with SIGHUP; optional expiry). Apply
 `supabase/migrations/20261229000000_security_snapshots.sql` in the portfolio
 project once.
 
