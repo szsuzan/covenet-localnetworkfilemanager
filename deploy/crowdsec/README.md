@@ -41,6 +41,26 @@ into `security_event_archive` and pruned after `ARCHIVE_RETENTION_DAYS` (default
 `supabase/migrations/20261229010000_security_event_archive.sql` in the portfolio
 project once.
 
+## Reconnect and resync
+
+The host is a laptop that shuts down/sleeps often, so the sync loop is designed
+to recover rather than fail actions:
+
+- User services run with linger and `Restart=always`; Docker starts on demand
+  through `docker.socket`; CrowdSec uses `restart: unless-stopped`.
+- Sync waits for the CrowdSec container/LAPI before processing queued actions, so
+  actions queued while the laptop was off stay pending instead of becoming errors.
+- Completed action/control results are journalled in
+  `logs/sync-outbox.json` until Supabase confirms the update, preventing duplicate
+  re-execution when the network drops for a minute or the host reboots. An action
+  interrupted mid-flight is marked for manual re-queue rather than retried blindly.
+- Network failures use exponential backoff (30s → 60s → 120s) and reset on the
+  first successful cycle; snapshots retry every 15s while failing.
+- A startup guard avoids clearing a populated Cloudflare edge list while
+  CrowdSec/CAPI is still loading its decisions.
+- Cloudflare edge list, CrowdSec decisions/alerts, Cloudflare events (24h),
+  history and archive all reconcile on the next successful cycle after boot.
+
 ## CMS engine control
 
 `/admin/security-logs` remains the day-to-day ban/allowlist front end. The

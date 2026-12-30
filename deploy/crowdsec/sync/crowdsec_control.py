@@ -39,6 +39,10 @@ FILE_PATTERNS = (
 )
 
 
+class EngineUnavailable(RuntimeError):
+    """CrowdSec Docker container/LAPI is not ready yet."""
+
+
 def run_cmd(cmd, timeout=30, input_data=None):
     proc = subprocess.run(cmd, input=input_data, capture_output=True, text=True, timeout=timeout)
     if proc.returncode != 0:
@@ -221,6 +225,18 @@ def verify_lapi():
         return "successfully interact" in output
     except Exception:
         return False
+
+
+def engine_available():
+    try:
+        running = run_cmd(
+            ["docker", "inspect", "-f", "{{.State.Running}}", "crowdsec"], timeout=10
+        ).strip()
+        if running != "true":
+            return False
+    except Exception:
+        return False
+    return verify_lapi()
 
 
 def restart_crowdsec():
@@ -463,6 +479,8 @@ def engine_snapshot():
 def execute_control(operation, params):
     if not isinstance(params, dict):
         raise ValueError("params must be an object")
+    if operation != "restart" and not engine_available():
+        raise EngineUnavailable("CrowdSec engine is starting or unavailable; try again shortly")
 
     if operation == "decision_add":
         scope = str(params.get("scope") or "ip").lower()

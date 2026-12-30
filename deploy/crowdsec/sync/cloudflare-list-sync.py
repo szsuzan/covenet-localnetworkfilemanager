@@ -13,7 +13,12 @@ import urllib.request
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
-from crowdsec_control import engine_snapshot, execute_control
+from crowdsec_control import (
+    EngineUnavailable,
+    engine_available,
+    engine_snapshot,
+    execute_control,
+)
 
 LAPI = os.environ.get("CROWDSEC_LAPI_URL", "http://127.0.0.1:8080").rstrip("/")
 LAPI_KEY = os.environ["CROWDSEC_BOUNCER_KEY"]
@@ -49,6 +54,8 @@ ALLOWLIST_PARSER = "/etc/crowdsec/parsers/s02-enrich/cove-allowlist.yaml"
 ALLOWLIST_IPS = set()
 LAST_SYNC_AT = None
 LAST_SYNC_ERROR = None
+SYNC_STARTED_AT = time.time()
+OUTBOX_FILE = Path(__file__).resolve().parent.parent / "logs" / "sync-outbox.json"
 
 
 def api(url, headers, method="GET", body=None):
@@ -155,6 +162,13 @@ def sync_once():
     global EDGE_CACHE
     wanted = desired_items()
     current = current_items()
+    if not wanted and len(current) > 100 and time.time() - SYNC_STARTED_AT < 120:
+        EDGE_CACHE = current
+        print(
+            f"sync guard: keeping {len(current)} edge entries while CrowdSec/CAPI starts up",
+            flush=True,
+        )
+        return
     if set(wanted) == set(current):
         EDGE_CACHE = current
         return
@@ -495,6 +509,91 @@ def supabase_headers(prefer=None):
     return headers
 
 
+def load_outbox():
+    try:
+        data = json.loads(OUTBOX_FILE.read_text())
+        return data if isinstance(data, dict) else {}
+    except (FileNotFoundError, OSError, ValueError):
+        return {}
+
+
+def save_outbox(outbox):
+    OUTBOX_FILE.parent.mkdir(parents=True, exist_ok=True)
+    tmp = OUTBOX_FILE.with_name(OUTBOX_FILE.name + ".tmp")
+    tmp.write_text(json.dumps(outbox))
+    tmp.replace(OUTBOX_FILE)
+
+
+def mark_started(key):
+    outbox = load_outbox()
+    outbox[key] = {"status": "started", "started_at": datetime.now(timezone.utc).isoformat()}
+    save_outbox(outbox)
+
+
+def clear_started(key):
+    outbox = load_outbox()
+    entry = outbox.get(key)
+    if isinstance(entry, dict) and entry.get("status") == "started" and not entry.get("data"):
+        outbox.pop(key, None)
+        save_outbox(outbox)
+
+
+def patch_snapshot_row(key, data, updated_at=None):
+    api(
+        f"{SUPABASE_URL}/rest/v1/security_snapshots?key=eq.{urllib.parse.quote(key, safe='')}",
+        supabase_headers("return=minimal"),
+        method="PATCH",
+        body={"data": data, "updated_at": updated_at or datetime.now(timezone.utc).isoformat()},
+    )
+
+
+def flush_outbox():
+    if not SUPABASE_URL or not SUPABASE_SERVICE_ROLE_KEY:
+        return True
+    outbox = load_outbox()
+    if not outbox:
+        return True
+    changed = False
+    pending = False
+    for key, entry in list(outbox.items()):
+        if not isinstance(entry, dict):
+            outbox.pop(key, None)
+            changed = True
+            continue
+        data = entry.get("data")
+        if not isinstance(data, dict):
+            continue
+        try:
+            patch_snapshot_row(key, data, entry.get("updated_at"))
+            outbox.pop(key, None)
+            changed = True
+            save_outbox(outbox)
+            print(f"outbox flushed {key}", flush=True)
+        except Exception as exc:
+            print(f"outbox retry pending for {key}: {exc}", flush=True)
+            pending = True
+            break
+    if changed:
+        save_outbox(outbox)
+    return not pending
+
+
+def commit_row(key, data):
+    outbox = load_outbox()
+    updated = data.get("processed_at") or datetime.now(timezone.utc).isoformat()
+    outbox[key] = {"data": data, "updated_at": updated}
+    save_outbox(outbox)
+    try:
+        patch_snapshot_row(key, data, updated)
+        outbox = load_outbox()
+        outbox.pop(key, None)
+        save_outbox(outbox)
+        return True
+    except Exception as exc:
+        print(f"outbox queued {key}: {exc}", flush=True)
+        return False
+
+
 def process_controls():
     if not SUPABASE_URL or not SUPABASE_SERVICE_ROLE_KEY:
         return False
@@ -505,16 +604,42 @@ def process_controls():
     processed = False
     for row in rows:
         key = row.get("key")
-        data = row.get("data") or {}
+        data = dict(row.get("data") or {})
         if data.get("status") != "pending":
             continue
         operation = str(data.get("operation") or "")
         params = data.get("params") if isinstance(data.get("params"), dict) else {}
+        prior = load_outbox().get(key)
+        if isinstance(prior, dict):
+            if isinstance(prior.get("data"), dict):
+                print(f"control {operation}: retrying previously completed result", flush=True)
+                commit_row(key, prior["data"])
+                processed = True
+                continue
+            if prior.get("status") == "started":
+                data["status"] = "error"
+                data["result"] = "interrupted by host/sync restart; re-queue if needed"
+                data["output"] = ""
+                if operation == "console_enroll" and isinstance(data.get("params"), dict):
+                    data["params"] = {**data["params"], "key": "[redacted]"}
+                data["processed_at"] = datetime.now(timezone.utc).isoformat()
+                commit_row(key, data)
+                print(f"control {operation}: {data['status']} ({data['result']})", flush=True)
+                processed = True
+                continue
+        if not engine_available():
+            print(f"control {operation}: engine not ready; keeping pending", flush=True)
+            return processed
+        mark_started(key)
         try:
             summary, output = execute_control(operation, params)
             data["status"] = "done"
             data["result"] = str(summary)[:500]
             data["output"] = str(output or "")[:8000]
+        except EngineUnavailable as exc:
+            clear_started(key)
+            print(f"control {operation}: engine not ready ({exc}); keeping pending", flush=True)
+            return processed
         except Exception as exc:
             data["status"] = "error"
             data["result"] = str(exc)[:500]
@@ -522,12 +647,7 @@ def process_controls():
         if operation == "console_enroll" and isinstance(data.get("params"), dict):
             data["params"] = {**data["params"], "key": "[redacted]"}
         data["processed_at"] = datetime.now(timezone.utc).isoformat()
-        api(
-            f"{SUPABASE_URL}/rest/v1/security_snapshots?key=eq.{urllib.parse.quote(key, safe='')}",
-            supabase_headers("return=minimal"),
-            method="PATCH",
-            body={"data": data, "updated_at": data["processed_at"]},
-        )
+        commit_row(key, data)
         print(f"control {operation}: {data['status']} ({data['result']})", flush=True)
         processed = True
     return processed
@@ -536,6 +656,9 @@ def process_controls():
 def process_actions():
     if not SUPABASE_URL or not SUPABASE_SERVICE_ROLE_KEY:
         return False
+    if not engine_available():
+        print("actions: engine not ready; keeping pending", flush=True)
+        return False
     rows = api(
         f"{SUPABASE_URL}/rest/v1/security_snapshots?select=key,data&key=like.action:*&order=updated_at.asc&limit=20",
         supabase_headers(),
@@ -543,11 +666,30 @@ def process_actions():
     processed = False
     for row in rows:
         key = row.get("key")
-        data = row.get("data") or {}
+        data = dict(row.get("data") or {})
         if data.get("status") != "pending":
             continue
         ip = str(data.get("ip") or "").strip()
         action = data.get("action")
+        prior = load_outbox().get(key)
+        if isinstance(prior, dict):
+            if isinstance(prior.get("data"), dict):
+                print(f"action {action} {ip}: retrying previously completed result", flush=True)
+                commit_row(key, prior["data"])
+                processed = True
+                continue
+            if prior.get("status") == "started":
+                data["status"] = "error"
+                data["result"] = "interrupted by host/sync restart; re-queue if needed"
+                data["processed_at"] = datetime.now(timezone.utc).isoformat()
+                commit_row(key, data)
+                print(f"action {action} {ip}: {data['status']} ({data['result']})", flush=True)
+                processed = True
+                continue
+        if not engine_available():
+            print("actions: engine not ready; keeping remaining pending", flush=True)
+            return processed
+        mark_started(key)
         try:
             if not ip:
                 raise RuntimeError("missing IP address")
@@ -619,15 +761,14 @@ def process_actions():
             data["status"] = "done"
             data["result"] = result
         except Exception as exc:
+            if not engine_available():
+                clear_started(key)
+                print(f"action {action} {ip}: engine unavailable ({exc}); keeping pending", flush=True)
+                return processed
             data["status"] = "error"
             data["result"] = str(exc)[:300]
         data["processed_at"] = datetime.now(timezone.utc).isoformat()
-        api(
-            f"{SUPABASE_URL}/rest/v1/security_snapshots?key=eq.{urllib.parse.quote(key, safe='')}",
-            supabase_headers("return=minimal"),
-            method="PATCH",
-            body={"data": data, "updated_at": data["processed_at"]},
-        )
+        commit_row(key, data)
         print(f"action {action} {ip}: {data['status']} ({data['result']})", flush=True)
         processed = True
     return processed
@@ -1042,21 +1183,42 @@ def main():
     global LAST_SYNC_AT, LAST_SYNC_ERROR
     once = "--once" in sys.argv[1:]
     next_snapshot = 0.0
+    failure_count = 0
+    engine_wait_logged = False
     while True:
+        cycle_errors = 0
+        if not engine_available():
+            if not engine_wait_logged:
+                print("CrowdSec engine not ready; waiting for container/LAPI", flush=True)
+                engine_wait_logged = True
+            if once:
+                return 1
+            time.sleep(5)
+            continue
+        engine_wait_logged = False
+        try:
+            if not flush_outbox():
+                cycle_errors += 1
+        except Exception as exc:
+            print(f"outbox error: {exc}", flush=True)
+            cycle_errors += 1
         actions_processed = False
         try:
             refresh_allowlist()
         except Exception as exc:
             print(f"allowlist error: {exc}", flush=True)
+            cycle_errors += 1
         try:
             actions_processed = process_actions()
         except Exception as exc:
             print(f"action error: {exc}", flush=True)
+            cycle_errors += 1
         try:
             if process_controls():
                 actions_processed = True
         except Exception as exc:
             print(f"control error: {exc}", flush=True)
+            cycle_errors += 1
         try:
             sync_once()
             LAST_SYNC_ERROR = None
@@ -1064,6 +1226,7 @@ def main():
         except Exception as exc:
             LAST_SYNC_ERROR = str(exc)
             print(f"sync error: {exc}", flush=True)
+            cycle_errors += 1
             if once:
                 return 1
         if actions_processed:
@@ -1071,12 +1234,20 @@ def main():
         if SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY and time.monotonic() >= next_snapshot:
             try:
                 push_snapshot()
+                next_snapshot = time.monotonic() + SNAPSHOT_INTERVAL
             except Exception as exc:
                 print(f"snapshot error: {exc}", flush=True)
-            next_snapshot = time.monotonic() + SNAPSHOT_INTERVAL
+                next_snapshot = time.monotonic() + 15
+                cycle_errors += 1
         if once:
-            return 0
-        time.sleep(INTERVAL)
+            return 0 if cycle_errors == 0 else 1
+        if cycle_errors:
+            failure_count += 1
+            delay = min(120, INTERVAL * (2 ** min(failure_count - 1, 2)))
+        else:
+            failure_count = 0
+            delay = INTERVAL
+        time.sleep(delay)
 
 
 if __name__ == "__main__":

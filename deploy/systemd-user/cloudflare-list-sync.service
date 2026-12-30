@@ -1,4 +1,5 @@
 [Unit]
+StartLimitIntervalSec=0
 Description=Sync CrowdSec bans to Cloudflare and push security logs to Supabase
 After=network-online.target
 Wants=network-online.target
@@ -9,7 +10,8 @@ EnvironmentFile=%h/Development/InternalWebSharing/deploy/crowdsec/sync/cloudflar
 ExecStart=/usr/bin/python3 %h/Development/InternalWebSharing/deploy/crowdsec/sync/cloudflare-list-sync.py
 PrivateTmp=yes
 Restart=always
-RestartSec=10
+RestartSec=5
+TimeoutStopSec=15
 
 [Install]
 WantedBy=default.target

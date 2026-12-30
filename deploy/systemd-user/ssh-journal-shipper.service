@@ -1,4 +1,5 @@
 [Unit]
+StartLimitIntervalSec=0
 Description=Forward sshd journal lines to CrowdSec
 After=network-online.target
 Wants=network-online.target
