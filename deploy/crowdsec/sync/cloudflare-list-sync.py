@@ -13,6 +13,8 @@ import urllib.request
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
+from crowdsec_control import engine_snapshot, execute_control
+
 LAPI = os.environ.get("CROWDSEC_LAPI_URL", "http://127.0.0.1:8080").rstrip("/")
 LAPI_KEY = os.environ["CROWDSEC_BOUNCER_KEY"]
 CF_TOKEN = os.environ["CF_BOUNCER_TOKEN"]
@@ -284,13 +286,11 @@ def crowdsec_alerts():
 
 def crowdsec_decisions():
     try:
-        url = f"{LAPI}/v1/decisions?scopes=Ip&scopes=Range&types=ban"
+        url = f"{LAPI}/v1/decisions"
         decisions = api(url, {"X-Api-Key": LAPI_KEY}) or []
         rows = []
         capi_count = 0
         for decision in decisions:
-            if decision.get("scope") not in ("Ip", "Range") or decision.get("type") != "ban":
-                continue
             if decision.get("origin") == "CAPI":
                 capi_count += 1
                 continue
@@ -305,7 +305,7 @@ def crowdsec_decisions():
                     "duration": decision.get("duration"),
                 }
             )
-        return {"decisions": rows, "capi_count": capi_count, "error": None}
+        return {"decisions": rows[:500], "capi_count": capi_count, "error": None}
     except Exception as exc:
         return {"decisions": [], "capi_count": 0, "error": str(exc)}
 
@@ -495,6 +495,44 @@ def supabase_headers(prefer=None):
     return headers
 
 
+def process_controls():
+    if not SUPABASE_URL or not SUPABASE_SERVICE_ROLE_KEY:
+        return False
+    rows = api(
+        f"{SUPABASE_URL}/rest/v1/security_snapshots?select=key,data&key=like.control:*&order=updated_at.asc&limit=20",
+        supabase_headers(),
+    ) or []
+    processed = False
+    for row in rows:
+        key = row.get("key")
+        data = row.get("data") or {}
+        if data.get("status") != "pending":
+            continue
+        operation = str(data.get("operation") or "")
+        params = data.get("params") if isinstance(data.get("params"), dict) else {}
+        try:
+            summary, output = execute_control(operation, params)
+            data["status"] = "done"
+            data["result"] = str(summary)[:500]
+            data["output"] = str(output or "")[:8000]
+        except Exception as exc:
+            data["status"] = "error"
+            data["result"] = str(exc)[:500]
+            data["output"] = ""
+        if operation == "console_enroll" and isinstance(data.get("params"), dict):
+            data["params"] = {**data["params"], "key": "[redacted]"}
+        data["processed_at"] = datetime.now(timezone.utc).isoformat()
+        api(
+            f"{SUPABASE_URL}/rest/v1/security_snapshots?key=eq.{urllib.parse.quote(key, safe='')}",
+            supabase_headers("return=minimal"),
+            method="PATCH",
+            body={"data": data, "updated_at": data["processed_at"]},
+        )
+        print(f"control {operation}: {data['status']} ({data['result']})", flush=True)
+        processed = True
+    return processed
+
+
 def process_actions():
     if not SUPABASE_URL or not SUPABASE_SERVICE_ROLE_KEY:
         return False
@@ -657,6 +695,7 @@ def build_snapshot():
             "decisions": decisions["decisions"],
             "capi_count": decisions.get("capi_count", 0),
             "error": alerts.get("error") or decisions.get("error"),
+            "engine": engine_snapshot(),
         },
         "cove_logs": cove,
     }
@@ -1013,6 +1052,11 @@ def main():
             actions_processed = process_actions()
         except Exception as exc:
             print(f"action error: {exc}", flush=True)
+        try:
+            if process_controls():
+                actions_processed = True
+        except Exception as exc:
+            print(f"control error: {exc}", flush=True)
         try:
             sync_once()
             LAST_SYNC_ERROR = None

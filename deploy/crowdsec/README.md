@@ -41,6 +41,20 @@ into `security_event_archive` and pruned after `ARCHIVE_RETENTION_DAYS` (default
 `supabase/migrations/20261229010000_security_event_archive.sql` in the portfolio
 project once.
 
+## CMS engine control
+
+`/admin/security-logs` remains the day-to-day ban/allowlist front end. The
+super-admin-only `/admin/crowdsec` page (API `/api/admin/crowdsec`) queues
+`control:<uuid>` rows in `security_snapshots`; the sync service executes them
+through `sync/crowdsec_control.py` using fixed `cscli`/docker arguments (no
+arbitrary shell). Covered controls: decision add/delete (IP/range/username,
+ban/captcha/throttle), alert delete/flush, hub update/upgrade and
+scenario/collection/parser/postoverflow install/remove/upgrade, simulation,
+centralized allowlists, bouncers, machines, console/CAPI controls,
+notification tests, reload/restart, and YAML-validated config editing with
+automatic backups and LAPI health rollback. The engine snapshot is stored under
+`cove-security.crowdsec.engine`.
+
 ## Setup
 
 - Secret config lives in `sync/cloudflare-sync.env` (mode 600, gitignored):
